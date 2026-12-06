@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import AppModal from '@/shared/ui/AppModal'
+import HighlightLibrary from '@/features/highlights/components/HighlightLibrary'
 import { useStore } from '@/store'
 import { videoQuery, javQuery } from '@/query/listQueries'
 import { fetchVideos } from '@/features/video/api'
@@ -18,6 +19,7 @@ export default function HighlightToolbar({ query, only, without, onFilterChange 
     (only ?? highlightOnly) ? 'with' : (without ?? highlightExclude) ? 'without' : 'all'
   const enabled = useStore((state) => configFlag(state.config?.mpv_enabled, true))
   const [snapshot, setSnapshot] = useState(null)
+  const [librarySnapshot, setLibrarySnapshot] = useState(null)
   const [preview, setPreview] = useState(false)
   const [seconds, setSeconds] = useState(30)
   const [lead, setLead] = useState(0)
@@ -30,12 +32,32 @@ export default function HighlightToolbar({ query, only, without, onFilterChange 
     setBusy(false)
     setSnapshot(null)
   }
-  const open = () => {
+  const captureScope = () => {
     const state = useStore.getState()
     const jav = Boolean(query) || state.viewMode === 'jav'
-    const params = query || (jav ? javQuery(state) : videoQuery(state))
+    const params = { ...(query || (jav ? javQuery(state) : videoQuery(state))) }
     if (params.sort === 'random' && !params.seed) params.seed = generateRandomSeed()
-    setSnapshot({ query: { ...params }, jav })
+    const directory = state.directories.find(
+      (item) => Number(item.id) === Number(params.directoryId)
+    )
+    const scope = [directory?.path || zh('全部目录', 'All directories'), params.subdirectory]
+    if (params.search) scope.push(zh(`搜索：${params.search}`, `Search: ${params.search}`))
+    if (params.hideJav) scope.push(zh('隐藏 JAV', 'JAV hidden'))
+    if (params.idolIds?.length) scope.push(zh('已选女优', 'Selected idols'))
+    if (params.studioId) scope.push(zh('已选片商', 'Selected studio'))
+    if (params.seriesId) scope.push(zh('已选系列', 'Selected series'))
+    if (params.tagIds?.length) scope.push(zh('已选标签', 'Selected tags'))
+    if (params.ltxLocal)
+      scope.push(
+        params.ltxLocal === 'with'
+          ? zh('本地有 LTX', 'Local LTX')
+          : zh('本地无 LTX', 'Without local LTX')
+      )
+    if (params.ltxCatalog) scope.push(`LTX: ${params.ltxCatalog}`)
+    return { query: params, jav, scopeLabel: scope.filter(Boolean).join(' · ') }
+  }
+  const open = () => {
+    setSnapshot(captureScope())
     setMessage('')
   }
   const start = async () => {
@@ -104,6 +126,17 @@ export default function HighlightToolbar({ query, only, without, onFilterChange 
       </label>
       <button
         type="button"
+        className="filter-action-button whitespace-nowrap"
+        onClick={() => setLibrarySnapshot(captureScope())}
+        title={zh(
+          '按当前筛选浏览亮点画面，不改变原筛选',
+          'Browse marked moments in this scope without changing your filters'
+        )}
+      >
+        {zh('亮点库', 'Highlight library')}
+      </button>
+      <button
+        type="button"
         disabled={!enabled || filter === 'without'}
         title={
           filter === 'without'
@@ -121,6 +154,13 @@ export default function HighlightToolbar({ query, only, without, onFilterChange 
         <span role="status" className="text-xs text-slate-500 dark:text-ui-faint">
           {message}
         </span>
+      )}
+      {librarySnapshot && (
+        <HighlightLibrary
+          snapshot={librarySnapshot}
+          enabled={enabled}
+          onClose={() => setLibrarySnapshot(null)}
+        />
       )}
       {snapshot && (
         <AppModal

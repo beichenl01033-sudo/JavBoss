@@ -22,7 +22,10 @@ export async function editHighlight(id, { time, label, revision }) {
   return res.json()
 }
 
-export async function playHighlights(videos, { previewSeconds = 0, leadSeconds = 0, signal } = {}) {
+export async function playHighlights(
+  videos,
+  { previewSeconds = 0, leadSeconds = 0, startIndex = 0, signal } = {}
+) {
   const res = await apiFetch('/videos/playlist', {
     signal,
     method: 'POST',
@@ -32,6 +35,7 @@ export async function playHighlights(videos, { previewSeconds = 0, leadSeconds =
       highlight_mode: true,
       preview_seconds: previewSeconds,
       lead_seconds: leadSeconds,
+      start_index: startIndex,
       items: videos.map((video) => ({
         video_id: video.id,
         location_id: video.location_id || 0,
