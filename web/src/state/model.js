@@ -14,10 +14,7 @@ export const JAV_IDOL_TAG_MAX_ROWS_DEFAULT = 2
 
 export const JAV_TAG_MAX_ROWS_DEFAULT = 2
 
-export const RANDOM_SEED_MAX = 2147483646
-
 export const directoryScopeResetState = () => ({
-  videoDirectoryId: null,
   videoSubdirectory: '',
   page: 1,
   javPage: 1,
@@ -33,13 +30,10 @@ export const directoryScopeResetState = () => ({
   javRandomSeed: null,
 })
 
-export const normalizeSeed = (seed) => {
-  const num = Math.floor(Number(seed))
-  if (!Number.isFinite(num) || num <= 0) return null
-  return Math.min(num, RANDOM_SEED_MAX)
-}
-
-export const generateSeed = () => Math.floor(Math.random() * RANDOM_SEED_MAX) + 1
+export {
+  normalizeRandomSeed as normalizeSeed,
+  generateRandomSeed as generateSeed,
+} from '@/utils/urlState'
 
 export const videoSelectionKey = (video) => {
   if (video?.location_id) return `loc:${video.location_id}`

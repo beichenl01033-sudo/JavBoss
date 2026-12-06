@@ -78,7 +78,9 @@ for (const goos of ["windows", "linux", "darwin"]) {
     await ctx.cli.runRelease(ctx.choice, "test");
     assert.equal(ctx.process.exitCode, 0);
     assert.equal(await fsp.readFile(path.join(ctx.outDir, "javboss"), "utf8"), "server");
-    assert.equal(fs.existsSync(path.join(ctx.outDir, "JavBoss")), false);
+    // On case-insensitive macOS volumes, JavBoss also resolves to the javboss binary.
+    const nestedRoot = path.join(ctx.outDir, "JavBoss");
+    assert.equal(fs.existsSync(nestedRoot) && fs.statSync(nestedRoot).isDirectory(), false);
     const result = spawnSync("unzip", ["-Z1", ctx.zipPath], { encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
     const entries = result.stdout.trim().split("\n");

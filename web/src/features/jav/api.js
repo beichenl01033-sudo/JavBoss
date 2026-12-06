@@ -219,32 +219,31 @@ export async function fetchJavs({
   subdirectory = '',
   signal,
 } = {}) {
-  const params = new URLSearchParams()
+  const params = javFilterParams({
+    ltxLocal,
+    ltxCatalog,
+    highlightOnly,
+    highlightExclude,
+    directoryId,
+    subdirectory,
+    search,
+    idolIds,
+    tagIds,
+    studioId,
+    seriesId,
+    prefix,
+    soloOnly,
+    actorCounts,
+    movieType,
+    favoriteRatingEnabled,
+    favoriteRatingMin,
+    favoriteRatingMax,
+    favoriteGroupId,
+  })
   params.set('limit', String(limit))
   params.set('offset', String(offset))
-  if (search) params.set('search', search)
-  if (idolIds.length) params.set('idol_ids', idolIds.join(','))
-  if (tagIds.length) params.set('tag_ids', tagIds.join(','))
-  if (studioId !== null && studioId !== undefined) params.set('studio_id', String(studioId))
-  if (seriesId) params.set('series_id', String(seriesId))
-  if (prefix) params.set('prefix', prefix)
-  if (movieType) params.set('movie_type', movieType)
-  if (actorCounts.length) params.set('actor_counts', actorCounts.join(','))
-  else if (soloOnly) params.set('solo', '1')
-  if (favoriteRatingEnabled) {
-    params.set('favorite_rating_min', String(favoriteRatingMin))
-    params.set('favorite_rating_max', String(favoriteRatingMax))
-  }
   if (sort) params.set('sort', sort)
   if (seed != null) params.set('seed', String(seed))
-  if (favoriteGroupId) params.set('favorite_group_id', String(favoriteGroupId))
-  if (directoryId) {
-    params.set('directory_id', String(directoryId))
-    if (subdirectory) params.set('subdirectory', subdirectory)
-  }
-  if (highlightOnly) params.set('highlight_only', '1')
-  else if (highlightExclude) params.set('highlight_only', '0')
-  appendLtxParams(params, { ltxLocal, ltxCatalog })
   const res = await apiFetch(`/jav?${params.toString()}`, { signal })
   if (!res.ok) {
     throw await apiError(res)
@@ -252,7 +251,7 @@ export async function fetchJavs({
   return res.json()
 }
 
-export async function fetchJavFilterOptions({
+function javFilterParams({
   ltxLocal = '',
   ltxCatalog = '',
   highlightOnly = false,
@@ -270,15 +269,8 @@ export async function fetchJavFilterOptions({
   favoriteRatingMin = 0.5,
   favoriteRatingMax = 5,
   favoriteGroupId = null,
-  prefixSearch = '',
-  idolSearch = '',
-  tagSearch = '',
-  studioSearch = '',
-  seriesSearch = '',
-  optionLimit = 120,
   directoryId = null,
   subdirectory = '',
-  signal,
 } = {}) {
   const params = new URLSearchParams()
   if (search) params.set('search', search)
@@ -295,12 +287,6 @@ export async function fetchJavFilterOptions({
     params.set('favorite_rating_max', String(favoriteRatingMax))
   }
   if (favoriteGroupId) params.set('favorite_group_id', String(favoriteGroupId))
-  if (prefixSearch) params.set('prefix_search', prefixSearch)
-  if (idolSearch) params.set('idol_search', idolSearch)
-  if (tagSearch) params.set('tag_search', tagSearch)
-  if (studioSearch) params.set('studio_search', studioSearch)
-  if (seriesSearch) params.set('series_search', seriesSearch)
-  params.set('option_limit', String(optionLimit))
   if (directoryId) {
     params.set('directory_id', String(directoryId))
     if (subdirectory) params.set('subdirectory', subdirectory)
@@ -308,6 +294,26 @@ export async function fetchJavFilterOptions({
   if (highlightOnly) params.set('highlight_only', '1')
   else if (highlightExclude) params.set('highlight_only', '0')
   appendLtxParams(params, { ltxLocal, ltxCatalog })
+  return params
+}
+
+export async function fetchJavFilterOptions({
+  prefixSearch = '',
+  idolSearch = '',
+  tagSearch = '',
+  studioSearch = '',
+  seriesSearch = '',
+  optionLimit = 120,
+  signal,
+  ...filters
+} = {}) {
+  const params = javFilterParams(filters)
+  if (prefixSearch) params.set('prefix_search', prefixSearch)
+  if (idolSearch) params.set('idol_search', idolSearch)
+  if (tagSearch) params.set('tag_search', tagSearch)
+  if (studioSearch) params.set('studio_search', studioSearch)
+  if (seriesSearch) params.set('series_search', seriesSearch)
+  params.set('option_limit', String(optionLimit))
   const res = await apiFetch(`/jav/filter-options?${params.toString()}`, { signal })
   if (!res.ok) {
     throw await apiError(res)
@@ -370,6 +376,25 @@ export async function fetchJavPrefixes({ directoryId = null, subdirectory = '' }
   return res.json()
 }
 
+export async function fetchJavTagFilterOptions({
+  signal,
+  sort,
+  seed,
+  limit = 25,
+  ...filters
+} = {}) {
+  const params = javFilterParams(filters)
+  // Random mode selects a bounded sample; its seed and size affect tag counts.
+  if (sort === 'random') {
+    params.set('sort', sort)
+    if (seed != null) params.set('seed', String(seed))
+    params.set('limit', String(limit))
+  }
+  const res = await apiFetch(`/jav/tag-options?${params.toString()}`, { signal })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}
+
 export async function fetchJavTags({ directoryId = null, subdirectory = '' } = {}) {
   const params = new URLSearchParams()
   if (directoryId) {
@@ -384,8 +409,8 @@ export async function fetchJavTags({ directoryId = null, subdirectory = '' } = {
   return res.json()
 }
 
-export async function fetchJavTagCategories() {
-  const res = await apiFetch('/jav/tag-categories')
+export async function fetchJavTagCategories({ signal } = {}) {
+  const res = await apiFetch('/jav/tag-categories', { signal })
   if (!res.ok) {
     throw await apiError(res)
   }

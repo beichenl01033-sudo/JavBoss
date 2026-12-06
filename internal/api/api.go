@@ -84,6 +84,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.POST("/directories/:id/scan/stop", stopDirectoryScan)
 	router.POST("/directories/:id/cleanup/preview", previewDirectoryCleanup)
 	router.POST("/directories/:id/cleanup", cleanDirectoryFiles)
+	router.GET("/directories/:id/duplicates", findDirectoryDuplicates)
 	router.PATCH("/directories/:id", updateDirectory)
 	router.GET("/tags", listTags)
 	router.POST("/tags", createTag)
@@ -105,6 +106,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.POST("/jav/providers/:provider/availability", checkProviderAvailability)
 	router.POST("/jav/providers/:provider/connectivity", checkProviderAvailability) // Legacy route, same availability check.
 	router.GET("/jav/filter-options", listJavFilterOptions)
+	router.GET("/jav/tag-options", listJavTagFilterOptions)
 	router.GET("/jav/avsox-redirect", redirectJavAvsox)
 	router.GET("/jav/javdb-url", getJavJavDBURL)
 	router.GET("/jav/prefixes", listJavPrefixes)

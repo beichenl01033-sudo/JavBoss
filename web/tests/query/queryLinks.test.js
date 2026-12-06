@@ -3,30 +3,92 @@ import test from 'node:test'
 import { createStore } from 'zustand/vanilla'
 import { loadModules } from '../helpers/modules.js'
 
-test('link overrides and URL state serialization round trip through one query model', async (t) => {
+test('catalog links reset unrelated filters and bypass pins while ordinary links retain them', async (t) => {
   const [links, urls, { createAppState }] = await loadModules(t, [
     'navigation/queryLinks.js',
     'utils/urlState.js',
     'store.js',
   ])
   const store = createStore(createAppState)
+  store.setState({
+    viewMode: 'jav',
+    javTab: 'list',
+    javStudioId: 7,
+    javStudioName: 'Old studio',
+    javSeriesId: 8,
+    javTags: [11],
+    javIdolIds: [9],
+    javSearchTerm: 'Old query',
+    javPrefix: 'OLD',
+    javMovieType: 'uncensored',
+    javActorCounts: [2],
+    javFavoriteGroupId: 3,
+    javFavoriteRatingEnabled: true,
+    javRandomMode: true,
+    javRandomSeed: 42,
+  })
+  for (const key of ['jav-studio', 'jav-tag-11', 'jav-idol-9', 'jav-search', 'jav-random']) {
+    store.getState().toggleFilterPin(key)
+  }
+  const cases = [
+    { idolIds: [10] },
+    { studioId: 6, studioName: 'New studio' },
+    { seriesId: 5 },
+    { tagIds: [12, 13] },
+    { prefix: 'NEW', studioId: 0 },
+  ]
+  for (const selection of cases) {
+    const link = links.buildJavQueryLink(store.getState(), {
+      tab: 'list',
+      reset: true,
+      ...selection,
+    })
+    const params = new URL(link, 'http://localhost').searchParams
+    const query = urls.parseUrlState(params.toString()).jav
+    assert.equal(params.get('reset_filters'), '1')
+    for (const [key, empty] of Object.entries({
+      idolIds: [],
+      tagIds: [],
+      studioId: null,
+      seriesId: null,
+      prefix: '',
+      search: '',
+      movieType: '',
+      actorCounts: [],
+      favoriteGroupId: null,
+      favoriteRatingEnabled: false,
+      random: false,
+      seed: null,
+      page: 1,
+    })) {
+      assert.deepEqual(query[key], selection[key] ?? empty, `${JSON.stringify(selection)}: ${key}`)
+    }
+  }
+  const normal = links.buildJavQueryLink(store.getState(), { studioId: 6 })
+  assert.equal(new URL(normal, 'http://localhost').searchParams.get('studio_id'), '7')
+  assert.equal(new URL(normal, 'http://localhost').searchParams.has('reset_filters'), false)
+  assert.ok(store.getState().pinnedFilters['jav-list']['jav-studio'])
+})
+
+test('link overrides and URL state serialization round trip through one query model', async (t) => {
+  const [links, urls, { createAppState }, { navigationRoute }] = await loadModules(t, [
+    'navigation/queryLinks.js',
+    'utils/urlState.js',
+    'store.js',
+    'navigation/queryState.js',
+  ])
+  const store = createStore(createAppState)
   const parse = (link) => urls.parseUrlState(new URL(link, 'http://localhost').search)
   store.setState({
     tags: [{ id: 9, name: 'tag' }],
-    selectedTags: ['tag'],
+    videoTagIds: [9],
     page: 3,
     searchTerm: ' query ',
     selectedDirectoryId: 4,
   })
   const state = store.getState()
   const video = links.buildVideoQueryLink(state, {}, '/library')
-  assert.equal(
-    video,
-    urls.buildUrlFromState(
-      urls.normalizeUrlStateFromStore(state, new Map([['tag', 9]])),
-      '/library'
-    )
-  )
+  assert.equal(video, urls.buildUrlFromState(navigationRoute(state.navigation), '/library'))
   assert.equal(parse(video).video.page, 3)
   assert.deepEqual(parse(video).video.tagIds, [9])
   assert.equal(parse(video).video.search, 'query')
