@@ -67,6 +67,46 @@ jobs:
           RELEASE: ${{ inputs.version }}
         run: test "$(lipo -archs "release/javboss-${RELEASE}-macos-arm64/javboss")" = arm64
 
+      - name: Verify complete runtime and personal player assets
+        env:
+          BUILD_PLATFORM: ${{ inputs.platform }}
+          BUILD_VERSION: ${{ inputs.version }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { readFileSync, readdirSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          const platform = process.env.BUILD_PLATFORM;
+          const directory = `release/javboss-${process.env.BUILD_VERSION}-${platform}`;
+          const archive = `${directory}.zip`;
+          execFileSync('unzip', ['-tq', archive], { stdio: 'inherit' });
+          const entries = execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).trim().split('\n');
+          const required = ['config.toml', 'web/dist/index.html', 'modernz/javboss_control.lua', 'modernz/javboss_highlight_sidebar.lua', 'modernz/playlist_sidebar.lua', 'modernz/window_geometry.lua', 'modernz/subtitles.lua'];
+          required.push(...(platform === 'windows-x86_64'
+            ? ['javboss.exe', 'internal/bin/ffprobe.exe', 'internal/bin/mpv/mpv.exe']
+            : ['javboss', 'javboss.command', 'internal/bin/ffprobe', 'internal/bin/mpv/mpv.app/Contents/MacOS/mpv']));
+          for (const name of required) assert(entries.includes(`JavBoss/${name}`), `Missing runtime file: ${name}`);
+          assert(entries.some(name => /^JavBoss\/web\/dist\/assets\/.+\.js$/.test(name)), 'Missing frontend bundle');
+          assert(!entries.some(name => name.startsWith('JavBoss/data/')), 'Archive contains user data');
+          assert(!entries.some(name => /^JavBoss\/internal\/bin\/ffmpeg(?:\.exe)?$/.test(name)), 'FFmpeg must be installed through Tools');
+          for (const name of readdirSync('modernz').filter(name => /\.(lua|conf)$/.test(name))) {
+            const bundled = execFileSync('unzip', ['-p', archive, `JavBoss/modernz/${name}`], { maxBuffer: 4 * 1024 * 1024 });
+            assert(bundled.equals(readFileSync(`modernz/${name}`)), `Player asset differs from source: ${name}`);
+          }
+          if (platform === 'windows-x86_64') {
+            const binary = execFileSync('file', [`${directory}/javboss.exe`], { encoding: 'utf8' });
+            assert.match(binary, /PE32\+.*x86-64/);
+            assert.match(binary, /GUI/);
+            const hash = name => createHash('sha256').update(readFileSync(`${directory}/${name}`)).digest('hex');
+            assert.equal(hash('internal/bin/ffprobe.exe'), 'fc37ca23d31ee08bb8f7e108edf3822f6ef3efc1a8d306bbe0b779190230710b');
+            // Match the native Windows MPV runtime exercised in pr-checks.yml.
+            assert.equal(hash('internal/bin/mpv/mpv.exe'), '3ad8364b572bffc7980c5c4bb11b952b2dd2429c203971ebed890d214b6e07c1');
+            console.log(binary.trim());
+          }
+          console.log(`Verified ${platform}: ZIP integrity, complete runtime, exact player scripts and binary integrity`);
+          JS
+
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
