@@ -37,6 +37,8 @@ type javFilterQuery struct {
 	StudioID          int64
 	SeriesID          int64
 	SoloOnly          bool
+	ActorCounts       []int64
+	MovieType         string
 	FavoriteGroupID   int64
 	FavoriteRatingMin *float64
 	FavoriteRatingMax *float64
@@ -62,6 +64,25 @@ func parseJavFilterQuery(c *gin.Context) (javFilterQuery, bool) {
 		Prefix:           strings.TrimSpace(c.Query("prefix")),
 		StudioID:         -1,
 		SoloOnly:         queryBool(c, "solo", false),
+	}
+	// movie_type selects censored, uncensored, or unknown (NULL); omitted means all.
+	query.MovieType = strings.TrimSpace(c.Query("movie_type"))
+	switch query.MovieType {
+	case "", "censored", "uncensored", "unknown":
+	default:
+		respondLocalizedError(c, http.StatusBadRequest, "影片类型无效", "Invalid movie type")
+		return query, false
+	}
+	// actor_counts is a comma-separated OR filter of exact actress counts (0–5); 0 means no associated actresses.
+	if raw := strings.TrimSpace(c.Query("actor_counts")); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			count, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+			if err != nil || count < 0 || count > 5 {
+				respondLocalizedError(c, http.StatusBadRequest, "女优数量无效", "Invalid actress count")
+				return query, false
+			}
+			query.ActorCounts = append(query.ActorCounts, count)
+		}
 	}
 	if studioParam := strings.TrimSpace(c.Query("studio_id")); studioParam != "" {
 		parsed, err := strconv.ParseInt(studioParam, 10, 64)
@@ -106,6 +127,20 @@ func parseJavFilterQuery(c *gin.Context) (javFilterQuery, bool) {
 	return query, true
 }
 
+// Random facets require a seed so their sample can match the displayed list.
+func parseJavRandomSeed(c *gin.Context, required bool) (*int64, bool) {
+	seedParam := strings.TrimSpace(c.Query("seed"))
+	if seedParam == "" && !required {
+		return nil, true
+	}
+	parsed, err := strconv.ParseInt(seedParam, 10, 64)
+	if err != nil || parsed <= 0 {
+		respondLocalizedError(c, http.StatusBadRequest, "随机种子无效", "Invalid random seed")
+		return nil, false
+	}
+	return &parsed, true
+}
+
 // searchJav accepts sort=watched (longest first) or watched_asc (shortest first)
 // for cumulative watch time; legacy play_count sort values are aliases.
 // directory_id and subdirectory share the video directory tree's recursive scope.
@@ -122,15 +157,9 @@ func searchJav(c *gin.Context) {
 		return
 	}
 	sort := strings.TrimSpace(c.Query("sort"))
-	seedParam := strings.TrimSpace(c.Query("seed"))
-	var seed *int64
-	if seedParam != "" {
-		parsed, err := strconv.ParseInt(seedParam, 10, 64)
-		if err != nil || parsed <= 0 {
-			respondLocalizedError(c, http.StatusBadRequest, "随机种子无效", "Invalid random seed")
-			return
-		}
-		seed = &parsed
+	seed, ok := parseJavRandomSeed(c, false)
+	if !ok {
+		return
 	}
 	directoryIDs, ok := queryDirectoryIDs(c)
 	if !ok {
@@ -145,6 +174,8 @@ func searchJav(c *gin.Context) {
 		StudioID:          filterQuery.StudioID,
 		SeriesID:          filterQuery.SeriesID,
 		SoloOnly:          filterQuery.SoloOnly,
+		ActorCounts:       filterQuery.ActorCounts,
+		MovieType:         filterQuery.MovieType,
 		FavoriteGroupID:   filterQuery.FavoriteGroupID,
 		FavoriteRatingMin: filterQuery.FavoriteRatingMin,
 		FavoriteRatingMax: filterQuery.FavoriteRatingMax,
@@ -187,6 +218,8 @@ func listJavFilterOptions(c *gin.Context) {
 			StudioID:          filterQuery.StudioID,
 			SeriesID:          filterQuery.SeriesID,
 			SoloOnly:          filterQuery.SoloOnly,
+			ActorCounts:       filterQuery.ActorCounts,
+			MovieType:         filterQuery.MovieType,
 			FavoriteGroupID:   filterQuery.FavoriteGroupID,
 			FavoriteRatingMin: filterQuery.FavoriteRatingMin,
 			FavoriteRatingMax: filterQuery.FavoriteRatingMax,
@@ -354,15 +387,12 @@ func lookupJavSampleImagesByProvider(
 	lookup javSampleImageLookupFunc,
 	validateURL javSampleImageURLValidator,
 ) (models.JavSampleImages, error) {
-	if strings.TrimSpace(code) == "" || lookup == nil {
+	if strings.TrimSpace(code) == "" || lookup == nil || isFC2Code(code) {
 		return models.JavSampleImages{}, nil
 	}
 
 	var lookupErrors []error
 	providers := []scrape.Provider{scrape.ProviderJavMenu, scrape.ProviderJavBus}
-	if isFC2Code(code) {
-		providers = []scrape.Provider{scrape.ProviderJavDBAPI, scrape.ProviderAvsox}
-	}
 	for _, provider := range providers {
 		info, err := lookup(ctx, code, provider)
 		if err != nil {
@@ -475,6 +505,56 @@ func javSampleImagesToModel(info *scrape.JavInfo) models.JavSampleImages {
 		})
 	}
 	return images
+}
+
+// listJavTagFilterOptions accepts the same filters as GET /jav (search,
+// idol_ids, tag_ids, prefix, studio_id, series_id, solo, actor_counts, movie_type,
+// favorite_group_id, favorite_rating_min/max). With sort=random it requires seed
+// and counts only the first limit works in that deterministic sample. Otherwise
+// it ignores pagination and sort. Zero-count tags and AND tag semantics are retained.
+func listJavTagFilterOptions(c *gin.Context) {
+	if !syncHighlightIndex(c, false) {
+		return
+	}
+	query, ok := parseJavFilterQuery(c)
+	if !ok {
+		return
+	}
+	random := strings.EqualFold(strings.TrimSpace(c.Query("sort")), "random")
+	seed, ok := parseJavRandomSeed(c, random)
+	if !ok {
+		return
+	}
+	if !random {
+		seed = nil
+	}
+	directoryIDs, ok := queryDirectoryIDs(c)
+	if !ok {
+		return
+	}
+	tags, err := dbpkg.Default().ListJavTagFilterOptions(c.Request.Context(), query.IdolIDs, query.TagIDs, query.Search, query.Prefix, directoryIDs, dbpkg.JavSearchFilters{
+		Ltx:               query.Ltx,
+		HighlightOnly:     query.HighlightOnly,
+		HighlightExclude:  query.HighlightExclude,
+		Subdirectory:      query.Subdirectory,
+		StudioID:          query.StudioID,
+		SeriesID:          query.SeriesID,
+		SoloOnly:          query.SoloOnly,
+		ActorCounts:       query.ActorCounts,
+		MovieType:         query.MovieType,
+		FavoriteGroupID:   query.FavoriteGroupID,
+		FavoriteRatingMin: query.FavoriteRatingMin,
+		FavoriteRatingMax: query.FavoriteRatingMax,
+	}, seed, queryInt(c, "limit", 100))
+	if err != nil {
+		logging.Error("list JAV tag filter options: %v", err)
+		respondLocalizedError(c, http.StatusInternalServerError, "加载 JAV 标签失败", "Failed to load JAV tags")
+		return
+	}
+	if tags == nil {
+		tags = []dbpkg.JavTagCount{}
+	}
+	c.JSON(http.StatusOK, tags)
 }
 
 func listJavTags(c *gin.Context) {

@@ -4,23 +4,28 @@ import {
   normalizeIdolProfileFilters,
   normalizeIdolSort,
   normalizeJavSort,
+  normalizeJavActorCounts,
+  normalizeJavMovieType,
 } from '@/constants/jav'
 import { normalizeVideoSort } from '@/constants/video'
 import { ltxQuery, appendLtxParams } from '@/features/ltx/filters'
 
 const RANDOM_SEED_MAX = 2147483646
 
-const clampSeed = (seed) => {
+export const normalizeRandomSeed = (seed) => {
   const n = Number(seed)
-  if (!Number.isFinite(n) || n <= 0) return null
-  return Math.min(Math.floor(n), RANDOM_SEED_MAX)
+  return Number.isInteger(n) && n > 0 && n <= RANDOM_SEED_MAX ? n : null
 }
 
 const parseIds = (raw) =>
-  (raw || '')
-    .split(',')
-    .map((s) => Number.parseInt(s.trim(), 10))
-    .filter((id) => Number.isFinite(id) && id > 0)
+  [
+    ...new Set(
+      (raw || '')
+        .split(',')
+        .map(Number)
+        .filter((id) => Number.isSafeInteger(id) && id > 0)
+    ),
+  ].sort((a, b) => a - b)
 
 const parsePositiveInt = (raw) => {
   const value = Number.parseInt(String(raw || '').trim(), 10)
@@ -81,6 +86,9 @@ export const parseUrlState = (searchString = window.location.search, options = {
   const view = rawView === 'jav' ? 'jav' : rawView === 'video' ? 'video' : defaultView
   const directoryId = parsePositiveInt(sp.get('directory_id'))
   const videoTempSort = normalizeVideoSort((sp.get('temp_sort') || '').trim(), '')
+  // Random links must identify a reproducible ordering; never generate a seed on hydration.
+  const seed = sp.get('random') === '1' ? normalizeRandomSeed(sp.get('seed')) : null
+  const random = seed !== null
 
   const video = {
     page: parseIntSafe(sp.get('page'), 1),
@@ -89,8 +97,8 @@ export const parseUrlState = (searchString = window.location.search, options = {
     directoryId: parsePositiveInt(sp.get('directory_id')),
     subdirectory: sp.get('subdirectory') || '',
     tagIds: parseIds(sp.get('tag_ids')),
-    random: sp.get('random') === '1',
-    seed: clampSeed(sp.get('seed')),
+    random,
+    seed,
   }
 
   const rawJavTab = sp.get('tab')
@@ -126,6 +134,8 @@ export const parseUrlState = (searchString = window.location.search, options = {
     seriesName: (sp.get('series_name') || '').trim(),
     prefix: parseJavPrefix(sp.get('prefix')),
     soloOnly: sp.get('solo') === '1',
+    actorCounts: normalizeJavActorCounts((sp.get('actor_counts') || '').split(',')),
+    movieType: normalizeJavMovieType(sp.get('movie_type')),
     favoriteRatingEnabled,
     favoriteRatingMin: favoriteRatingEnabled ? favoriteRatingMin : 0.5,
     favoriteRatingMax: favoriteRatingEnabled ? favoriteRatingMax : 5,
@@ -134,8 +144,8 @@ export const parseUrlState = (searchString = window.location.search, options = {
     idolProfileFilters:
       javTab === 'idol' ? parseIdolProfileFilters(sp) : createDefaultIdolProfileFilters(),
     tempSort: javTempSort,
-    random: sp.get('random') === '1',
-    seed: clampSeed(sp.get('seed')),
+    random: javTab === 'list' && random,
+    seed: javTab === 'list' ? seed : null,
   }
 
   const highlightOnly = sp.get('highlight_only') === '1'
@@ -156,10 +166,14 @@ export const buildUrlFromState = (state, basePath = window.location.pathname) =>
   appendLtxParams(sp, state)
   if (state.highlightOnly) sp.set('highlight_only', '1')
   else if (state.highlightExclude) sp.set('highlight_only', '0')
-  if (state.directoryId) {
+  if (state.view === 'jav' && state.directoryId) {
     sp.set('directory_id', String(state.directoryId))
-    if (state.video?.subdirectory) sp.set('subdirectory', state.video.subdirectory)
+    const subdirectory = state.subdirectory ?? state.video?.subdirectory
+    if (subdirectory) sp.set('subdirectory', subdirectory)
   }
+  const activeState = state.view === 'jav' ? state.jav : state.video
+  const seed = activeState.random !== false ? normalizeRandomSeed(activeState.seed) : null
+  const random = seed !== null && (state.view !== 'jav' || state.jav.tab === 'list')
   if (state.view === 'jav') {
     sp.set('view', 'jav')
     if (
@@ -192,7 +206,12 @@ export const buildUrlFromState = (state, basePath = window.location.pathname) =>
     if (state.jav.tab === 'list' && state.jav.prefix) {
       sp.set('prefix', state.jav.prefix)
     }
-    if (state.jav.tab === 'list' && state.jav.soloOnly) {
+    if (state.jav.tab === 'list' && state.jav.movieType) {
+      sp.set('movie_type', normalizeJavMovieType(state.jav.movieType))
+    }
+    if (state.jav.tab === 'list' && state.jav.actorCounts?.length) {
+      sp.set('actor_counts', normalizeJavActorCounts(state.jav.actorCounts).join(','))
+    } else if (state.jav.tab === 'list' && state.jav.soloOnly) {
       sp.set('solo', '1')
     }
     if (state.jav.tab === 'list' && state.jav.favoriteRatingEnabled) {
@@ -217,16 +236,12 @@ export const buildUrlFromState = (state, basePath = window.location.pathname) =>
         sp.set(`idol_${definition.key}_max`, String(value.max))
       }
     }
-    if (
-      (state.jav.tab === 'list' || state.jav.tab === 'idol') &&
-      !state.jav.random &&
-      state.jav.tempSort
-    ) {
+    if ((state.jav.tab === 'list' || state.jav.tab === 'idol') && !random && state.jav.tempSort) {
       sp.set('temp_sort', state.jav.tempSort)
     }
-    if (state.jav.tab === 'list' && state.jav.random) {
+    if (random) {
       sp.set('random', '1')
-      if (state.jav.seed) sp.set('seed', String(state.jav.seed))
+      sp.set('seed', String(seed))
     } else {
       sp.set('page', String(state.jav.page || 1))
     }
@@ -240,13 +255,13 @@ export const buildUrlFromState = (state, basePath = window.location.pathname) =>
     sp.set('directory_id', String(state.video.directoryId))
     if (state.video.subdirectory) sp.set('subdirectory', state.video.subdirectory)
   }
-  if (!state.video.random && state.video.tempSort) sp.set('temp_sort', state.video.tempSort)
+  if (!random && state.video.tempSort) sp.set('temp_sort', state.video.tempSort)
   if (state.video.tagIds?.length) {
     sp.set('tag_ids', [...state.video.tagIds].sort((a, b) => a - b).join(','))
   }
-  if (state.video.random) {
+  if (random) {
     sp.set('random', '1')
-    if (state.video.seed) sp.set('seed', String(state.video.seed))
+    sp.set('seed', String(seed))
   } else {
     sp.set('page', String(state.video.page || 1))
   }
@@ -254,12 +269,12 @@ export const buildUrlFromState = (state, basePath = window.location.pathname) =>
   return `${basePath}${query ? `?${query}` : ''}`
 }
 
-export const normalizeUrlStateFromStore = (store, tagsByName) => {
-  const selectedIds = Array.isArray(tagsByName)
-    ? []
-    : store.selectedTags
-        .map((name) => tagsByName.get(name))
-        .filter((id) => Number.isFinite(id) && id > 0)
+export const normalizeUrlStateFromStore = (store, tagsByName = new Map()) => {
+  const selectedIds =
+    store.videoTagIds ||
+    (store.selectedTags || [])
+      .map((name) => tagsByName.get(name))
+      .filter((id) => Number.isFinite(id) && id > 0)
 
   return {
     view: store.viewMode === 'jav' ? 'jav' : 'video',
@@ -307,6 +322,8 @@ export const normalizeUrlStateFromStore = (store, tagsByName) => {
       seriesName: (store.javSeriesName || '').trim(),
       prefix: store.javPrefix || '',
       soloOnly: Boolean(store.javSoloOnly),
+      actorCounts: normalizeJavActorCounts(store.javActorCounts),
+      movieType: normalizeJavMovieType(store.javMovieType),
       favoriteRatingEnabled: Boolean(store.javFavoriteRatingEnabled),
       favoriteRatingMin: store.javFavoriteRatingMin ?? 0.5,
       favoriteRatingMax: store.javFavoriteRatingMax ?? 5,
@@ -334,5 +351,4 @@ export const normalizeUrlStateFromStore = (store, tagsByName) => {
     },
   }
 }
-
 export const generateRandomSeed = () => Math.floor(Math.random() * RANDOM_SEED_MAX) + 1

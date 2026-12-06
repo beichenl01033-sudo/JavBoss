@@ -1,3 +1,5 @@
+import JavTagFilter from '@/features/jav/components/JavTagFilter'
+import FavoriteRatingFilter from '@/features/favorites/components/FavoriteRatingFilter'
 import Tooltip from '@/shared/ui/Tooltip'
 import VideoDirectoryFilter from '@/features/video/components/VideoDirectoryFilter'
 import HighlightToolbar from '@/features/highlights/components/HighlightToolbar'
@@ -5,10 +7,9 @@ import LtxFilters from '@/features/ltx/components/LtxFilters'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import LibraryAddCheckOutlinedIcon from '@mui/icons-material/LibraryAddCheckOutlined'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
+import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded'
 import EditRoundedIcon from '@mui/icons-material/EditRounded'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
-import FavoriteBorderRoundedIcon from '@mui/icons-material/FavoriteBorderRounded'
-import FavoriteRoundedIcon from '@mui/icons-material/FavoriteRounded'
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
 import FolderRoundedIcon from '@mui/icons-material/FolderRounded'
 import SearchIcon from '@mui/icons-material/Search'
@@ -30,10 +31,28 @@ function isModifiedClick(event) {
   )
 }
 
-function FilterChip({ label, onRemove }) {
+function FilterChip({ label, onRemove, pinned, onTogglePin }) {
   return (
-    <span className="filter-chip" title={label}>
-      <span className="filter-chip__label">{label}</span>
+    <span className={`filter-chip ${pinned ? 'filter-chip--pinned' : ''}`}>
+      {onTogglePin ? (
+        <button
+          type="button"
+          className="filter-chip__toggle"
+          title={pinned ? zh('点击取消固定', 'Click to unpin') : zh('点击固定', 'Click to pin')}
+          onClick={onTogglePin}
+          onKeyDown={(event) => {
+            // Keep native button activation from triggering page-wide shortcuts.
+            if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
+          }}
+          aria-label={zh(`固定筛选条件 ${label}`, `Pin filter ${label}`)}
+          aria-pressed={Boolean(pinned)}
+        >
+          <span className="filter-chip__label">{label}</span>
+          {pinned ? <PushPinRoundedIcon sx={{ fontSize: 16, flexShrink: 0 }} /> : null}
+        </button>
+      ) : (
+        <span className="filter-chip__label filter-chip__static">{label}</span>
+      )}
       {onRemove ? (
         <button
           type="button"
@@ -45,66 +64,6 @@ function FilterChip({ label, onRemove }) {
         </button>
       ) : null}
     </span>
-  )
-}
-
-function FavoriteRatingFilter({ enabled, min, max, onEnabledChange, onRangeChange }) {
-  const normalizedMin = Number.isFinite(Number(min)) ? Number(min) : 0.5
-  const normalizedMax = Number.isFinite(Number(max)) ? Number(max) : 5
-  const range = normalizedMin <= normalizedMax ? [normalizedMin, normalizedMax] : [0.5, 5]
-  const formatValue = (value) => (Number.isInteger(value) ? String(value) : value.toFixed(1))
-  const toggleLabel = enabled
-    ? zh('关闭喜爱度筛选', 'Disable favorite rating filter')
-    : zh('启用喜爱度筛选', 'Enable favorite rating filter')
-
-  return (
-    <div className={`favorite-rating-filter ${enabled ? 'favorite-rating-filter--active' : ''}`}>
-      <button
-        type="button"
-        className="favorite-rating-filter__toggle"
-        onClick={() => onEnabledChange?.(!enabled)}
-        title={toggleLabel}
-        aria-label={toggleLabel}
-        aria-pressed={Boolean(enabled)}
-      >
-        {enabled ? (
-          <FavoriteRoundedIcon fontSize="inherit" />
-        ) : (
-          <FavoriteBorderRoundedIcon fontSize="inherit" />
-        )}
-      </button>
-      <Slider
-        value={range}
-        onChange={(_, value) => {
-          if (Array.isArray(value)) onRangeChange?.(value)
-        }}
-        min={0.5}
-        max={5}
-        step={0.5}
-        disableSwap
-        disabled={!enabled}
-        getAriaLabel={(index) =>
-          index === 0
-            ? zh('最低喜爱度', 'Minimum favorite rating')
-            : zh('最高喜爱度', 'Maximum favorite rating')
-        }
-        sx={{
-          gridColumn: 3,
-          width: '100%',
-          minWidth: 0,
-          alignSelf: 'center',
-          transform: 'translateY(-1px)',
-          p: 0,
-          height: 3,
-          '& .MuiSlider-rail, & .MuiSlider-track': { height: 3 },
-          '& .MuiSlider-thumb': { width: 10, height: 10 },
-          '& .MuiSlider-thumb::after': { width: 16, height: 16 },
-        }}
-      />
-      <span className="favorite-rating-filter__value">
-        {formatValue(range[0])}–{formatValue(range[1])}
-      </span>
-    </div>
   )
 }
 
@@ -393,6 +352,7 @@ export default function TopBar({
   onOpenFavoriteGroups,
   onOpenFilterEditor,
   onOpenVideoTags,
+  onApplyJavTags,
   onOpenFavoriteManager,
   onSearchInputChange,
   onSubmitSearch,
@@ -466,6 +426,13 @@ export default function TopBar({
     }
   }, [favoriteManagerOpen, favoriteMenuOpen])
 
+  const orderedFilterItems = useMemo(
+    () => [
+      ...filterItems.filter((item) => item.pinned),
+      ...filterItems.filter((item) => !item.pinned),
+    ],
+    [filterItems]
+  )
   const activeSearchInput = isJavMode ? javSearchInput : searchInput
   const activeSearchHref = isJavMode ? javSearchHref : searchHref
   const isJavDownload = isJavMode && javTab === 'download'
@@ -552,6 +519,9 @@ export default function TopBar({
               <input
                 className="form-field-input"
                 value={activeSearchInput}
+                readOnly={filterItems.some(
+                  (item) => item.pinned && item.key === (isJavMode ? 'jav-search' : 'video-search')
+                )}
                 onChange={(event) => onSearchInputChange?.(event.target.value)}
                 placeholder={placeholder}
                 aria-label={placeholder}
@@ -594,6 +564,9 @@ export default function TopBar({
 
           {isJavMode && javTab === 'list' ? (
             <FavoriteRatingFilter
+              disabled={filterItems.some(
+                (item) => item.key === 'jav-favorite-rating' && item.pinned
+              )}
               enabled={favoriteRatingEnabled}
               min={favoriteRatingMin}
               max={favoriteRatingMax}
@@ -601,6 +574,8 @@ export default function TopBar({
               onRangeChange={onFavoriteRatingRangeChange}
             />
           ) : null}
+
+          {isJavMode && javTab === 'list' ? <JavTagFilter onApply={onApplyJavTags} /> : null}
 
           {isJavMode && javTab === 'idol' ? (
             <IdolProfileFilters
@@ -625,8 +600,14 @@ export default function TopBar({
                   className="filter-topbar__conditions"
                   aria-label={zh('当前筛选条件', 'Active filters')}
                 >
-                  {filterItems.map((item) => (
-                    <FilterChip key={item.key} label={item.label} onRemove={item.onRemove} />
+                  {orderedFilterItems.map((item) => (
+                    <FilterChip
+                      key={item.key}
+                      label={item.label}
+                      onRemove={item.onRemove}
+                      pinned={item.pinned}
+                      onTogglePin={item.onTogglePin}
+                    />
                   ))}
                 </div>
               ) : null}

@@ -177,6 +177,8 @@ type JavSearchFilters struct {
 	StudioID          int64
 	SeriesID          int64
 	SoloOnly          bool
+	ActorCounts       []int64
+	MovieType         string
 	FavoriteGroupID   int64
 	FavoriteRatingMin *float64
 	FavoriteRatingMax *float64
@@ -253,10 +255,7 @@ func (store *Store) SearchJavWithPrefixFilters(ctx context.Context, idolIDs []in
 		order = "jav.created_at ASC, jav.id ASC"
 	case "random":
 		if seed != nil && *seed > 0 {
-			orderExpr = clause.Expr{
-				SQL:  "stable_random_rank(jav.id, ?), jav.id",
-				Vars: []any{*seed},
-			}
+			orderExpr = javRandomOrder(*seed)
 			useExpr = true
 		} else {
 			order = "RANDOM()"
@@ -555,11 +554,33 @@ func (store *Store) UpdateJav(ctx context.Context, javID int64, input JavUpdateI
 
 // ListJavTags returns JAV tags with the number of works for each tag.
 func (store *Store) ListJavTags(ctx context.Context, directoryIDs []int64, subdirectories ...string) ([]JavTagCount, error) {
-	scrapedTags, err := store.listJavTagsForProviders(ctx, directoryIDs, visibleScrapedJavTagProviders(), int(metadata.ProviderJavBus), subdirectories...)
+	return store.listJavTags(ctx, directoryIDs, nil, subdirectories...)
+}
+
+func javRandomOrder(seed int64) clause.Expr {
+	return clause.Expr{SQL: "stable_random_rank(jav.id, ?), jav.id", Vars: []any{seed}}
+}
+
+// ListJavTagFilterOptions returns all visible tags, including zero-count tags,
+// with distinct work counts scoped to the current JAV query. A seed restricts
+// counts to the same bounded random sample as the list.
+func (store *Store) ListJavTagFilterOptions(ctx context.Context, idolIDs, tagIDs []int64, search, prefix string, directoryIDs []int64, filters JavSearchFilters, seed *int64, limit int) ([]JavTagCount, error) {
+	matched := store.buildJavFilter(ctx, uniqueInt64s(idolIDs), uniqueInt64s(tagIDs), strings.TrimSpace(search), normalizeJavCodePrefix(prefix), directoryIDs, filters).Select("jav.id")
+	if seed != nil && *seed > 0 {
+		if limit <= 0 {
+			limit = 100
+		}
+		matched = matched.Order(clause.OrderBy{Expression: javRandomOrder(*seed)}).Limit(limit)
+	}
+	return store.listJavTags(ctx, nil, matched)
+}
+
+func (store *Store) listJavTags(ctx context.Context, directoryIDs []int64, matched *gorm.DB, subdirectories ...string) ([]JavTagCount, error) {
+	scrapedTags, err := store.listJavTagsForProviders(ctx, directoryIDs, visibleScrapedJavTagProviders(), int(metadata.ProviderJavBus), matched, subdirectories...)
 	if err != nil {
 		return nil, err
 	}
-	userTags, err := store.listJavTagsForProviders(ctx, directoryIDs, []int{int(metadata.ProviderUser)}, int(metadata.ProviderUser), subdirectories...)
+	userTags, err := store.listJavTagsForProviders(ctx, directoryIDs, []int{int(metadata.ProviderUser)}, int(metadata.ProviderUser), matched, subdirectories...)
 	if err != nil {
 		return nil, err
 	}
@@ -570,7 +591,7 @@ func (store *Store) ListJavTags(ctx context.Context, directoryIDs []int64, subdi
 	return tags, nil
 }
 
-func (store *Store) listJavTagsForProviders(ctx context.Context, directoryIDs []int64, providers []int, outputProvider int, subdirectories ...string) ([]JavTagCount, error) {
+func (store *Store) listJavTagsForProviders(ctx context.Context, directoryIDs []int64, providers []int, outputProvider int, matched *gorm.DB, subdirectories ...string) ([]JavTagCount, error) {
 	if len(providers) == 0 {
 		return nil, nil
 	}
@@ -580,12 +601,18 @@ func (store *Store) listJavTagsForProviders(ctx context.Context, directoryIDs []
 	tagMapJoin := "LEFT JOIN jav_tag_map jtm ON jtm.jav_tag_id = jt.id AND jtm.provider IN ?"
 	query := store.conn.WithContext(ctx).
 		Table("jav_tag jt").
-		Select("jt.id, jt.name, jt.category_id, jtc.name AS category, ? AS provider, COUNT(DISTINCT CASE WHEN "+activeLocationSQL+" THEN jtm.jav_id END) AS count", outputProvider).
 		Joins(tagMapJoin, providers).
 		Joins("LEFT JOIN jav_tag_category jtc ON jtc.id = jt.category_id").
-		Joins("LEFT JOIN video_location vl ON vl.jav_id = jtm.jav_id").
-		Joins("LEFT JOIN directory d ON d.id = vl.directory_id").
 		Where("COALESCE(jt.is_user, 0) = ?", isUser)
+	countSQL := "COUNT(DISTINCT CASE WHEN " + activeLocationSQL + " THEN jtm.jav_id END)"
+	if matched != nil {
+		query = query.Joins("LEFT JOIN (?) matched ON matched.id = jtm.jav_id", matched)
+		countSQL = "COUNT(DISTINCT matched.id)"
+	} else {
+		query = query.Joins("LEFT JOIN video_location vl ON vl.jav_id = jtm.jav_id").
+			Joins("LEFT JOIN directory d ON d.id = vl.directory_id")
+	}
+	query = query.Select("jt.id, jt.name, jt.category_id, jtc.name AS category, ? AS provider, "+countSQL+" AS count", outputProvider)
 	if !isUser {
 		query = query.Where("jtm.jav_tag_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM jav_tag_map jtm_any WHERE jtm_any.jav_tag_id = jt.id)")
 	}
@@ -1229,13 +1256,36 @@ func (store *Store) buildJavFilter(ctx context.Context, idolIDs []int64, tagIDs 
 	if filters.FavoriteRatingMax != nil {
 		q = q.Where("jav.favorite_rating <= ?", *filters.FavoriteRatingMax)
 	}
-	if filters.SoloOnly {
+	switch filters.MovieType {
+	case "censored":
+		q = q.Where("jav.is_uncensored = ?", false)
+	case "uncensored":
+		q = q.Where("jav.is_uncensored = ?", true)
+	case "unknown":
+		q = q.Where("jav.is_uncensored IS NULL")
+	}
+	actorCounts := filters.ActorCounts
+	if len(actorCounts) == 0 && filters.SoloOnly {
+		actorCounts = []int64{1}
+	}
+	if len(actorCounts) > 0 {
 		soloJavs := store.conn.WithContext(ctx).
 			Table("jav_idol_map jim_solo_count").
 			Select("jim_solo_count.jav_id").
 			Group("jim_solo_count.jav_id").
-			Having("COUNT(DISTINCT jim_solo_count.jav_idol_id) = 1")
-		q = q.Where("jav.id IN (?)", soloJavs)
+			Having("COUNT(DISTINCT jim_solo_count.jav_idol_id) IN ?", actorCounts)
+		includeNone := false
+		for _, count := range actorCounts {
+			if count == 0 {
+				includeNone = true
+				break
+			}
+		}
+		if includeNone {
+			q = q.Where("(jav.id IN (?) OR NOT EXISTS (SELECT 1 FROM jav_idol_map jim_none WHERE jim_none.jav_id = jav.id))", soloJavs)
+		} else {
+			q = q.Where("jav.id IN (?)", soloJavs)
+		}
 	}
 	if len(tagIDs) > 0 {
 		q = q.

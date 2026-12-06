@@ -239,6 +239,121 @@ func TestListJavFilterOptionsUsesCurrentFilterIntersection(t *testing.T) {
 		len(searched.Series) != 1 || searched.Series[0].Name != series[1].Name {
 		t.Fatalf("searched options = %#v", searched)
 	}
+
+	// The topbar picker must retain the complete tag catalogue, including tags
+	// absent from the current result set and more than the facet API's 500 cap.
+	emptyTags := make([]models.JavTag, 510)
+	for i := range emptyTags {
+		emptyTags[i] = models.JavTag{Name: fmt.Sprintf("Empty tag %03d", i), IsUser: true}
+	}
+	if err := gdb.Create(&emptyTags).Error; err != nil {
+		t.Fatal(err)
+	}
+	scraped := models.JavTag{Name: "Visible scraped"}
+	hidden := models.JavTag{Name: "Hidden provider"}
+	for _, tag := range []*models.JavTag{&scraped, &hidden} {
+		if err := gdb.Create(tag).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, relation := range []models.JavTagMap{
+		{JavID: javs[0].ID, JavTagID: scraped.ID, Provider: int(metadata.ProviderJavBus)},
+		{JavID: javs[0].ID, JavTagID: scraped.ID, Provider: int(metadata.ProviderManualScrape)},
+		{JavID: javs[0].ID, JavTagID: hidden.ID, Provider: int(metadata.ProviderJavDatabase)},
+	} {
+		if err := gdb.Create(&relation).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A second file for the same work must not inflate counts.
+	duplicate, err := deps.store.UpsertVideoLocation(ctx, 1, directory.ID, "duplicate.mp4", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := gdb.Model(duplicate).Update("jav_id", javs[0].ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name           string
+		idols, tags    []int64
+		search, prefix string
+		filters        JavSearchFilters
+		want           []int64
+	}{
+		{name: "all", filters: JavSearchFilters{StudioID: -1}, want: []int64{3, 3, 1, 1}},
+		{name: "tag intersection", tags: []int64{tags[0].ID, tags[1].ID}, filters: JavSearchFilters{StudioID: -1}, want: []int64{2, 2, 0, 1}},
+		{name: "idols and tags", idols: []int64{idols[0].ID, idols[1].ID}, tags: []int64{tags[0].ID}, filters: JavSearchFilters{StudioID: -1}, want: []int64{1, 0, 1, 0}},
+		{name: "search", search: " First ", filters: JavSearchFilters{StudioID: -1}, want: []int64{1, 1, 0, 1}},
+		{name: "prefix", prefix: " aaa ", filters: JavSearchFilters{StudioID: -1}, want: []int64{2, 1, 1, 1}},
+		{name: "studio and series", filters: JavSearchFilters{StudioID: studios[0].ID, SeriesID: series[0].ID}, want: []int64{1, 1, 0, 1}},
+		{name: "unknown studio", filters: JavSearchFilters{StudioID: 0}, want: []int64{1, 1, 0, 0}},
+		{name: "solo", filters: JavSearchFilters{StudioID: -1, SoloOnly: true}, want: []int64{1, 2, 0, 1}},
+		{name: "actor counts", filters: JavSearchFilters{StudioID: -1, ActorCounts: []int64{2}}, want: []int64{2, 1, 1, 0}},
+		{name: "empty result", search: "no matches", filters: JavSearchFilters{StudioID: -1}, want: []int64{0, 0, 0, 0}},
+	} {
+		t.Run("tag picker "+tc.name, func(t *testing.T) {
+			got, err := deps.store.ListJavTagFilterOptions(ctx, tc.idols, tc.tags, tc.search, tc.prefix, nil, tc.filters, nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != len(emptyTags)+len(tags)+1 {
+				t.Fatalf("tag count = %d", len(got))
+			}
+			counts := map[int64]int64{}
+			for _, tag := range got {
+				counts[tag.ID] = tag.Count
+			}
+			for index, id := range []int64{tags[0].ID, tags[1].ID, tags[2].ID, scraped.ID} {
+				if counts[id] != tc.want[index] {
+					t.Errorf("tag %d count = %d, want %d", id, counts[id], tc.want[index])
+				}
+			}
+			for _, tag := range emptyTags {
+				if counts[tag.ID] != 0 {
+					t.Errorf("empty tag count = %d", counts[tag.ID])
+				}
+			}
+			if _, exists := counts[hidden.ID]; exists {
+				t.Error("hidden provider tag included")
+			}
+		})
+	}
+	// Compare facet counts against actual list results, including a second file
+	// and multiple providers for a single work. Both must still count once.
+	for _, seed := range []int64{1, 42, 99} {
+		for _, selected := range [][]int64{nil, {tags[0].ID}, {tags[0].ID, tags[1].ID}} {
+			for _, limit := range []int{1, 2, 10} {
+				filters := JavSearchFilters{StudioID: -1}
+				items, _, err := deps.store.SearchJavWithPrefixFilters(ctx, nil, selected, "", "", "random", limit, 0, &seed, nil, filters)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := map[int64]int64{}
+				for _, item := range items {
+					seen := map[int64]bool{}
+					for _, tag := range item.Tags {
+						if !seen[tag.ID] {
+							want[tag.ID]++
+							seen[tag.ID] = true
+						}
+					}
+				}
+				options, err := deps.store.ListJavTagFilterOptions(ctx, nil, selected, "", "", nil, filters, &seed, limit)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(options) != len(emptyTags)+len(tags)+1 {
+					t.Fatalf("random catalog lost zero-count tags")
+				}
+				for _, tag := range options {
+					if tag.Count != want[tag.ID] {
+						t.Fatalf("seed %d limit %d selected %v tag %d: got %d want %d", seed, limit, selected, tag.ID, tag.Count, want[tag.ID])
+					}
+				}
+			}
+		}
+	}
+
 }
 
 func TestListJavCodesForDirectoryOnlyReturnsVisibleDistinctCodes(t *testing.T) {
@@ -858,9 +973,11 @@ func TestSearchJavFiltersSoloOnlyByIdolCount(t *testing.T) {
 	for _, idol := range idols {
 		idolByName[idol.Name] = idol
 	}
+	censored, uncensored := false, true
 	javs := []models.Jav{
-		{Code: "SOLO-001", Title: "One idol", FetchedAt: now},
-		{Code: "GROUP-001", Title: "Two idols", FetchedAt: now},
+		{Code: "NONE-001", Title: "No idols", FetchedAt: now},
+		{Code: "SOLO-001", Title: "One idol", FetchedAt: now, IsUncensored: &uncensored},
+		{Code: "GROUP-001", Title: "Two idols", FetchedAt: now, IsUncensored: &censored},
 	}
 	if err := db.Create(&javs).Error; err != nil {
 		t.Fatalf("create javs: %v", err)
@@ -878,6 +995,7 @@ func TestSearchJavFiltersSoloOnlyByIdolCount(t *testing.T) {
 		t.Fatalf("create idol maps: %v", err)
 	}
 	videos := []models.Video{
+		{DirectoryID: dir.ID, Path: "none-001.mp4", Filename: "none-001.mp4", Fingerprint: "fp-none-001", JavID: int64Ptr(javByCode["NONE-001"].ID), ModifiedAt: now},
 		{DirectoryID: dir.ID, Path: "solo-001.mp4", Filename: "solo-001.mp4", Fingerprint: "fp-solo-001", JavID: int64Ptr(javByCode["SOLO-001"].ID), ModifiedAt: now},
 		{DirectoryID: dir.ID, Path: "group-001.mp4", Filename: "group-001.mp4", Fingerprint: "fp-group-001", JavID: int64Ptr(javByCode["GROUP-001"].ID), ModifiedAt: now},
 	}
@@ -896,6 +1014,77 @@ func TestSearchJavFiltersSoloOnlyByIdolCount(t *testing.T) {
 	if items[0].Code != "SOLO-001" {
 		t.Fatalf("unexpected jav code: got %q want SOLO-001", items[0].Code)
 	}
+	for _, tc := range []struct {
+		name   string
+		counts []int64
+		want   int64
+	}{
+		{"unrestricted", nil, 3},
+		{"none", []int64{0}, 1},
+		{"none or two", []int64{0, 2}, 2},
+		{"all existing counts", []int64{0, 1, 2}, 3},
+		{"one", []int64{1}, 1},
+		{"two", []int64{2}, 1},
+		{"multiple", []int64{1, 2}, 2},
+		{"no matches", []int64{3, 4, 5}, 0},
+		{"duplicates", []int64{2, 2}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			filters := JavSearchFilters{StudioID: -1, ActorCounts: tc.counts}
+			items, total, err := deps.store.SearchJavWithPrefixFilters(ctx, nil, nil, "", "", "code", 20, 0, nil, nil, filters)
+			if err != nil || total != tc.want || int64(len(items)) != tc.want {
+				t.Fatalf("actor counts %v: total=%d items=%d err=%v, want %d", tc.counts, total, len(items), err, tc.want)
+			}
+			options, err := deps.store.ListJavFilterOptions(ctx, nil, nil, "", "", nil, filters, JavFilterOptionSearches{}, 120)
+			if err != nil || options.Total != tc.want {
+				t.Fatalf("filter options total=%d err=%v, want %d", options.Total, err, tc.want)
+			}
+			if len(tc.counts) > 0 {
+				wantWithIdol := tc.want
+				for _, count := range tc.counts {
+					if count == 0 {
+						wantWithIdol--
+						break
+					}
+				}
+				_, total, err = deps.store.SearchJavWithPrefixFilters(ctx, []int64{idolByName["Idol A"].ID}, nil, "", "", "code", 20, 0, nil, nil, filters)
+				if err != nil || total != wantWithIdol {
+					t.Fatalf("combined idol and count filter: total=%d err=%v, want %d", total, err, wantWithIdol)
+				}
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		movieType string
+		code      string
+	}{
+		{"censored", "GROUP-001"},
+		{"uncensored", "SOLO-001"},
+		{"unknown", "NONE-001"},
+	} {
+		t.Run(tc.movieType, func(t *testing.T) {
+			filters := JavSearchFilters{StudioID: -1, MovieType: tc.movieType}
+			items, total, err := deps.store.SearchJavWithPrefixFilters(ctx, nil, nil, "", "", "code", 20, 0, nil, nil, filters)
+			if err != nil || total != 1 || len(items) != 1 || items[0].Code != tc.code {
+				t.Fatalf("movie type %s: items=%v total=%d err=%v", tc.movieType, items, total, err)
+			}
+			options, err := deps.store.ListJavFilterOptions(ctx, nil, nil, "", "", nil, filters, JavFilterOptionSearches{}, 120)
+			if err != nil || options.Total != 1 {
+				t.Fatalf("options=%v err=%v", options, err)
+			}
+			filters.ActorCounts = []int64{1}
+			_, total, err = deps.store.SearchJavWithPrefixFilters(ctx, nil, nil, "", "", "code", 20, 0, nil, nil, filters)
+			want := int64(0)
+			if tc.movieType == "uncensored" {
+				want = 1
+			}
+			if err != nil || total != want {
+				t.Fatalf("combined filter: total=%d want=%d err=%v", total, want, err)
+			}
+		})
+	}
+
 }
 
 func TestUpdateJavReplacesEditableMetadata(t *testing.T) {

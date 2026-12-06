@@ -25,7 +25,7 @@ export default function useVideoSelection({
     total,
     videoTempSort,
     sortOrder,
-    selectedTags,
+    videoTagIds,
     searchTerm,
     videoHideJav,
     selectedDirectoryId,
@@ -33,6 +33,8 @@ export default function useVideoSelection({
     videoSubdirectory,
     highlightOnly,
     highlightExclude,
+    ltxLocal,
+    ltxCatalog,
   } = useStore(
     useShallow((state) => ({
       selectedVideoIds: state.selectedVideoIds,
@@ -45,7 +47,7 @@ export default function useVideoSelection({
       total: state.total,
       videoTempSort: state.videoTempSort,
       sortOrder: state.sortOrder,
-      selectedTags: state.selectedTags,
+      videoTagIds: state.videoTagIds,
       searchTerm: state.searchTerm,
       videoHideJav: state.videoHideJav,
       selectedDirectoryId: state.selectedDirectoryId,
@@ -53,6 +55,8 @@ export default function useVideoSelection({
       videoSubdirectory: state.videoSubdirectory,
       highlightOnly: state.highlightOnly,
       highlightExclude: state.highlightExclude,
+      ltxLocal: state.ltxLocal,
+      ltxCatalog: state.ltxCatalog,
     }))
   )
   const [selectionOpsOpen, setSelectionOpsOpen] = useState(false)
@@ -422,7 +426,7 @@ export default function useVideoSelection({
       const response = await fetchVideos({
         limit,
         offset,
-        tags: selectedTags,
+        tagIds: videoTagIds,
         search: searchTerm || '',
         sort: effectiveSort,
         directoryId: videoDirectoryId || selectedDirectoryId,
@@ -430,6 +434,8 @@ export default function useVideoSelection({
         subdirectory: videoSubdirectory,
         highlightOnly,
         highlightExclude,
+        ltxLocal,
+        ltxCatalog,
       })
       const batch = Array.isArray(response?.items) ? response.items : []
       items.push(...batch)
@@ -446,7 +452,7 @@ export default function useVideoSelection({
     randomMode,
     searchTerm,
     selectedDirectoryId,
-    selectedTags,
+    videoTagIds,
     sortOrder,
     total,
     videoHideJav,
@@ -454,6 +460,8 @@ export default function useVideoSelection({
     videoSubdirectory,
     highlightOnly,
     highlightExclude,
+    ltxLocal,
+    ltxCatalog,
     videoTempSort,
     videos,
   ])

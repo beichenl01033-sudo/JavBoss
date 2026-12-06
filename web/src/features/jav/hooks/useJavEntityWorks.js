@@ -36,7 +36,7 @@ export default function useJavEntityWorks({
         setEntityWorksModal(entity)
         return
       }
-      pageHandler?.(item)
+      pageHandler?.(item, { reset: true })
     },
     [openMode]
   )
@@ -56,6 +56,7 @@ export default function useJavEntityWorks({
   const closeEntityWorks = useCallback(() => setEntityWorksModal(null), [])
 
   return {
+    entityWorksOverlayEnabled: openMode === JAV_ENTITY_OPEN_MODE_MODAL,
     entityWorksModal,
     closeEntityWorks,
     selectCatalogIdol,

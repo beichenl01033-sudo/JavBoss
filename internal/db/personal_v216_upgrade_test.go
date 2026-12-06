@@ -26,7 +26,7 @@ func TestPersonalV216UpgradePreservesHighlightsAndPlaybackMetadata(t *testing.T)
 		`INSERT INTO directory(id, path) VALUES (1, '/test-library')`,
 		`INSERT INTO video(id, fingerprint, watched_ms, play_count, highlight_count) VALUES (1, 'personal-upgrade', 120000, 7, 2)`,
 		`INSERT INTO video_location(id, video_id, directory_id, relative_path, filename, modified_at)
-		 VALUES (1, 1, 1, 'nested/movie.mp4', 'movie.mp4', '2001-02-03 04:05:06+00:00')`,
+     VALUES (1, 1, 1, 'nested/ABC-001_LTX.mp4', 'ABC-001_LTX.mp4', '2001-02-03 04:05:06+00:00')`,
 	} {
 		if _, err := legacy.Exec(statement); err != nil {
 			t.Fatal(err)
@@ -63,10 +63,14 @@ func TestPersonalV216UpgradePreservesHighlightsAndPlaybackMetadata(t *testing.T)
 		t.Fatalf("upgrade changed personal playback state: %+v", video)
 	}
 	var location models.VideoLocation
-	if err := upgraded.First(&location, 1).Error; err != nil || location.RelativePath != "nested/movie.mp4" || location.ModifiedAt.Year() != 2001 {
+	if err := upgraded.First(&location, 1).Error; err != nil || location.RelativePath != "nested/ABC-001_LTX.mp4" || location.ModifiedAt.Year() != 2001 {
 		t.Fatalf("upgrade changed directory or file time: %+v, %v", location, err)
 	}
 	store := NewStore(upgraded)
+	var directory models.Directory
+	if err := upgraded.First(&directory, 1).Error; err != nil || directory.CloudScanMode {
+		t.Fatalf("upgrade changed directory scan mode: %+v, %v", directory, err)
+	}
 	offset, track := int64(1200), "off"
 	if found, err := store.UpdateVideoSubtitleSettings(t.Context(), 1, &offset, &track); err != nil || !found {
 		t.Fatalf("subtitle update: %v, %v", found, err)

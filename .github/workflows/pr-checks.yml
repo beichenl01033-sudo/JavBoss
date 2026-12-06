@@ -80,13 +80,13 @@ jobs:
       - name: Test background tools and player cleanup from a console process
         run: go test -count=1 -timeout=2m ./internal/util ./internal/mpv -run 'Background|PlayerProcessHelper|PlayerManager|WindowsPlayerJob'
 
-      - name: Test LTX rename, ownership and catalogue cache on Windows
-        run: go test -count=1 -timeout=3m ./internal/video/ltx ./internal/ltxcatalog ./internal/api -run 'Test(Marked|RenameFamily|SnapshotValidationAndLastCompleteCache|Ltx)'
+      - name: Test personal filters, LTX and schema upgrades on Windows
+        run: go test -count=1 -timeout=3m ./internal/video/ltx ./internal/ltxcatalog ./internal/api ./internal/db -run 'Test(Marked|RenameFamily|SnapshotValidationAndLastCompleteCache|Ltx|JavTagOptionsPreservePersonal|MigratedSchemaMatchesGormModels|PersonalV216Upgrade)'
 
       - name: Prepare release-matched MPV and verified FFmpeg for seek tests
         shell: pwsh
         run: |
-          # Same MPV release and FFmpeg binary/hash as scripts/cli/cli.mjs.
+          # MPV matches scripts/cli/cli.mjs; FFmpeg matches internal/ffmpeg/installer.go.
           $seekMpvArchive = Join-Path $env:RUNNER_TEMP 'javboss-seek-mpv.zip'
           $seekMpvDir = Join-Path $env:RUNNER_TEMP 'javboss-seek-mpv'
           Invoke-WebRequest 'https://github.com/mpv-player/mpv/releases/download/v0.41.0/mpv-v0.41.0-x86_64-w64-mingw32.zip' -OutFile $seekMpvArchive
