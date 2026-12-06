@@ -1,11 +1,25 @@
 import { useEffect, useRef } from 'react'
 import { zh } from '@/utils/i18n'
 
-export default function WaterfallLoader({ enabled, hasMore, loading, onLoadMore }) {
+export default function WaterfallLoader({
+  enabled,
+  hasMore,
+  loading,
+  onLoadMore,
+  rootRef,
+  rootMargin = '640px 0px',
+}) {
   const sentinelRef = useRef(null)
 
   useEffect(() => {
-    if (!enabled || !hasMore || loading || typeof onLoadMore !== 'function') return undefined
+    if (
+      !enabled ||
+      !hasMore ||
+      loading ||
+      typeof onLoadMore !== 'function' ||
+      typeof IntersectionObserver === 'undefined'
+    )
+      return undefined
     const node = sentinelRef.current
     if (!node) return undefined
 
@@ -15,11 +29,11 @@ export default function WaterfallLoader({ enabled, hasMore, loading, onLoadMore 
           onLoadMore()
         }
       },
-      { rootMargin: '640px 0px' }
+      { root: rootRef?.current || null, rootMargin }
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [enabled, hasMore, loading, onLoadMore])
+  }, [enabled, hasMore, loading, onLoadMore, rootRef, rootMargin])
 
   if (!enabled) return null
 

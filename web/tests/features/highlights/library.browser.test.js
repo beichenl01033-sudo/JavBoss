@@ -79,11 +79,54 @@ test(
       assert.equal(params.get('ltx_local'), 'with')
       assert.equal(params.get('highlight_only'), '1')
     }
-    await evaluate(
-      `[...${library}.querySelectorAll('nav button')].find(b=>b.textContent==='Next').click()`
-    )
+    await evaluate(`(() => {
+      window.firstLoadedGroup=${library}.querySelector('.highlight-library__group');
+      window.firstLoadedFrame=window.firstLoadedGroup.querySelector('img').src;
+      const body=${library}.querySelector('.highlight-library__body');
+      body.scrollTop=body.scrollHeight;
+      window.libraryScrollTop=body.scrollTop;
+    })()`)
     await waitFor(
-      `${library}.querySelectorAll('.highlight-library__group').length===1 && ${library}.textContent.includes('Movie 18')`
+      `${library}.querySelectorAll('.highlight-library__group').length===9 && ${library}.textContent.includes('Movie 18')`
+    )
+    assert.equal(
+      await evaluate(
+        `${library}.querySelector('.highlight-library__group')===window.firstLoadedGroup`
+      ),
+      true
+    )
+    assert.equal(
+      await evaluate(
+        `${library}.querySelector('.highlight-frame img').src===window.firstLoadedFrame`
+      ),
+      true
+    )
+    assert.ok(
+      await evaluate(
+        `Math.abs(${library}.querySelector('.highlight-library__body').scrollTop-window.libraryScrollTop)<2`
+      )
+    )
+    assert.equal(await evaluate(`${library}.querySelector('nav')===null`), true)
+    assert.equal(
+      await evaluate(
+        `window.libraryRequests.filter(r=>r.url.startsWith('/videos?')&&new URL(r.url,location.origin).searchParams.get('limit')==='8'&&new URL(r.url,location.origin).searchParams.get('offset')==='8').length`
+      ),
+      1
+    )
+    // Refresh reconciles the loaded prefix, rather than returning to eight videos.
+    await evaluate(`window.dispatchEvent(new Event('javboss-highlights-changed'))`)
+    await waitFor(
+      `${library}.querySelector('.highlight-library__body').getAttribute('aria-busy')==='false'`
+    )
+    assert.equal(
+      await evaluate(`${library}.querySelectorAll('.highlight-library__group').length`),
+      9
+    )
+    assert.equal(
+      await evaluate(
+        `${library}.querySelector('.highlight-library__group')===window.firstLoadedGroup`
+      ),
+      true
     )
     assert.equal(await evaluate('location.href'), originalURL)
     // Phone-sized layouts must not overflow horizontally.
@@ -121,6 +164,107 @@ test(
     await evaluate(
       `${library}.querySelector('button[aria-label="Close highlight library"]').click()`
     )
+    assert.deepEqual(await evaluate('window.appErrors'), [])
+  }
+)
+
+test(
+  'infinite highlight loading retains content on failure, retries once, refreshes its range and aborts on close',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-highlight-infinite-test',
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
+    await waitFor(
+      'window.testStore && window.testStore.getState().navigationReady && !window.testStore.getState().loading'
+    )
+    await evaluate(`(() => {
+      const original=window.fetch;
+      window.infiniteVideos=Array.from({length:9},(_,i)=>({id:10+i,filename:'Infinite '+(10+i)+'.mp4',highlight_count:1}));
+      window.infiniteMode='failMore'; window.moreCalls=0; window.infiniteBody=null;
+      window.fetch=async(input,init={})=>{
+        const url=new URL(input,location.origin);
+        if(url.pathname==='/videos') {
+          const offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||25);
+          if(window.infiniteMode==='refreshError') return Response.json({error_en:'Refresh failed'},{status:500});
+          if(limit===8 && offset===8) {
+            window.moreCalls++;
+            if(window.infiniteMode==='failMore') return Response.json({error_en:'More failed'},{status:500});
+            if(window.infiniteMode==='pending') return new Promise(resolve=>{window.resolveMore=()=>resolve(Response.json({items:window.infiniteVideos.slice(offset,offset+limit),total:window.infiniteVideos.length}))});
+          }
+          if(limit===8 && offset===16 && window.infiniteMode==='closePending') {
+            window.closingRequestStarted=true;
+            return new Promise(resolve=>{
+              window.resolveClosedRequest=()=>resolve(Response.json({items:[{id:999,filename:'Stale',highlight_count:1}],total:17}));
+              init.signal.addEventListener('abort',()=>{window.closingRequestAborted=true},{once:true});
+            });
+          }
+          return Response.json({items:window.infiniteVideos.slice(offset,offset+limit),total:window.infiniteVideos.length});
+        }
+        if(url.pathname.startsWith('/videos/')&&url.pathname.endsWith('/highlights')) return Response.json({version:1,revision:'r',items:[{time:0,label:'Opening'}]});
+        if(url.pathname.endsWith('/preview')) return Response.json({error_en:'Frame unavailable'},{status:503});
+        if(url.pathname==='/videos/playlist') {window.infiniteBody=JSON.parse(init.body);return Response.json({count:window.infiniteVideos.length})}
+        return original(input,init);
+      };
+    })()`)
+    const library = `document.querySelector('[role="dialog"][aria-label="Highlight library"]')`
+    const scroll = `(() => {const body=${library}.querySelector('.highlight-library__body');body.scrollTop=body.scrollHeight;})()`
+    const refresh = `[...${library}.querySelectorAll('button')].find(b=>b.textContent.trim()==='Refresh').click()`
+    await evaluate(
+      `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Highlight library').click()`
+    )
+    await waitFor(`${library}?.querySelectorAll('.highlight-library__group').length===8`)
+    await evaluate(scroll)
+    await waitFor(`${library}.querySelector('.highlight-library__load-error')`)
+    assert.equal(
+      await evaluate(`${library}.querySelectorAll('.highlight-library__group').length`),
+      8
+    )
+    assert.equal(await evaluate('window.moreCalls'), 1)
+    await evaluate(
+      `window.infiniteMode='pending'; const retry=[...${library}.querySelectorAll('button')].find(b=>b.textContent==='Retry loading');retry.click();retry.click();`
+    )
+    await waitFor('window.resolveMore')
+    assert.equal(await evaluate('window.moreCalls'), 2)
+    await evaluate(`window.infiniteMode='valid';window.resolveMore()`)
+    await waitFor(`${library}.querySelectorAll('.highlight-library__group').length===9`)
+    await evaluate(`window.infiniteMode='refreshError'; ${refresh}`)
+    await waitFor(
+      `${library}.querySelector('[role="alert"]')?.textContent.includes('Refresh failed')`
+    )
+    assert.equal(
+      await evaluate(`${library}.querySelectorAll('.highlight-library__group').length`),
+      9
+    )
+    await evaluate(`window.infiniteMode='valid';${refresh}`)
+    await waitFor(
+      `${library}.querySelector('.highlight-library__body').getAttribute('aria-busy')==='false' && !${library}.querySelector('[role="alert"]')`
+    )
+    assert.equal(
+      await evaluate(`${library}.querySelectorAll('.highlight-library__group').length`),
+      9
+    )
+    await evaluate(
+      `${library}.querySelectorAll('.highlight-library__group')[8].querySelector('.highlight-moment__caption button').click()`
+    )
+    await waitFor('window.infiniteBody')
+    assert.equal(await evaluate('window.infiniteBody.start_index'), 8)
+    assert.equal(await evaluate('window.infiniteBody.items[8].highlight_time'), 0)
+    await waitFor(`!${library}.querySelector('.highlight-library__primary').disabled`)
+    await evaluate(
+      `window.infiniteMode='closePending';window.infiniteVideos=Array.from({length:17},(_,i)=>({id:10+i,filename:'Infinite '+(10+i)+'.mp4',highlight_count:1}));${refresh}`
+    )
+    await waitFor(
+      `${library}.querySelectorAll('.highlight-library__group').length===16 && ${library}.querySelector('.highlight-library__body').getAttribute('aria-busy')==='false'`
+    )
+    await evaluate(scroll)
+    await waitFor('window.closingRequestStarted')
+    await evaluate(
+      `${library}.querySelector('button[aria-label="Close highlight library"]').click()`
+    )
+    await waitFor(`!${library} && window.closingRequestAborted`)
+    await evaluate('window.resolveClosedRequest()')
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }
 )

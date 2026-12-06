@@ -2,15 +2,15 @@ import { uniqueHighlightVideos } from '@/features/highlights/model'
 
 export const HIGHLIGHT_PAGE_SIZE = 8
 
-// Page the existing catalog, not individual marks. A video's marks stay together,
+// Batch the existing catalog, not individual marks. A video's marks stay together,
 // and the same query snapshot drives both browsing and cross-page playback.
-export async function loadHighlightPage({ snapshot, page, fetcher, fetchMarks, signal }) {
+export async function loadHighlightBatch({ snapshot, offset = 0, fetcher, fetchMarks, signal }) {
   const result = await fetcher({
     ...snapshot.query,
     highlightOnly: true,
     highlightExclude: false,
     limit: HIGHLIGHT_PAGE_SIZE,
-    offset: (page - 1) * HIGHLIGHT_PAGE_SIZE,
+    offset,
     signal,
   })
   const entries = result.items || []
@@ -34,7 +34,15 @@ export async function loadHighlightPage({ snapshot, page, fetcher, fetchMarks, s
       }
     })
   )
-  return { groups, total: Number(result.total) || 0 }
+  const total = Number(result.total) || 0
+  const nextOffset = offset + entries.length
+  return { groups, total, nextOffset, hasMore: entries.length > 0 && nextOffset < total }
+}
+
+export function appendHighlightBatch(current, batch) {
+  const groups = new Map(current.groups.map((group) => [Number(group.video.id), group]))
+  for (const group of batch.groups) groups.set(Number(group.video.id), group)
+  return { ...batch, groups: [...groups.values()] }
 }
 
 export function highlightQueueStart(videos, video, time) {
