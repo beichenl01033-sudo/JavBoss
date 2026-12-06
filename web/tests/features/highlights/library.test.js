@@ -3,8 +3,8 @@ import test from 'node:test'
 import { loadModules } from '../../helpers/modules.js'
 import { createHighlightThumbnailQueue } from '../../../src/features/highlights/thumbnailQueue.js'
 
-test('visual library pages the original scope and isolates failed mark files', async (t) => {
-  const [{ loadHighlightPage }] = await loadModules(t, ['features/highlights/library.js'])
+test('visual library batches the original scope and isolates failed mark files', async (t) => {
+  const [{ loadHighlightBatch }] = await loadModules(t, ['features/highlights/library.js'])
   const query = {
     directoryId: 7,
     subdirectory: 'clips',
@@ -15,9 +15,9 @@ test('visual library pages the original scope and isolates failed mark files', a
   }
   const controller = new AbortController()
   let request
-  const result = await loadHighlightPage({
+  const result = await loadHighlightBatch({
     snapshot: { query, jav: true },
-    page: 2,
+    offset: 8,
     signal: controller.signal,
     fetcher: async (params) => {
       request = params
@@ -52,6 +52,8 @@ test('visual library pages the original scope and isolates failed mark files', a
   })
   assert.equal(query.highlightExclude, true)
   assert.equal(result.total, 12)
+  assert.equal(result.nextOffset, 9)
+  assert.equal(result.hasMore, true)
   assert.equal(result.groups.length, 2)
   assert.equal(result.groups[0].video.location_id, 11)
   assert.equal(result.groups[0].video.jav.code, 'TEST-001')
@@ -60,14 +62,14 @@ test('visual library pages the original scope and isolates failed mark files', a
 })
 
 test('visual library cancels stale loads and retains the selected zero-second queue start', async (t) => {
-  const [{ loadHighlightPage, highlightQueueStart }] = await loadModules(t, [
+  const [{ loadHighlightBatch, highlightQueueStart }] = await loadModules(t, [
     'features/highlights/library.js',
   ])
   const controller = new AbortController()
   await assert.rejects(
-    loadHighlightPage({
+    loadHighlightBatch({
       snapshot: { query: {}, jav: false },
-      page: 1,
+      offset: 0,
       signal: controller.signal,
       fetcher: async () => ({ items: [{ id: 2, highlight_count: 1 }], total: 1 }),
       fetchMarks: async () => {
@@ -84,6 +86,54 @@ test('visual library cancels stale loads and retains the selected zero-second qu
   assert.equal(result.videos[0].highlight_time, undefined)
   assert.equal(videos[1].highlight_time, undefined)
   assert.equal(highlightQueueStart(videos, { id: 99 }, 1), null)
+})
+
+test('infinite library advances by catalog rows, merges repeated videos and stops on empty batches', async (t) => {
+  const [{ loadHighlightBatch, appendHighlightBatch }] = await loadModules(t, [
+    'features/highlights/library.js',
+  ])
+  const first = {
+    groups: [{ video: { id: 1 }, doc: { items: [] } }],
+    total: 10,
+    nextOffset: 4,
+    hasMore: true,
+  }
+  const batch = await loadHighlightBatch({
+    snapshot: { jav: true, query: {} },
+    offset: 4,
+    fetcher: async () => ({
+      items: [
+        {
+          code: 'A',
+          videos: [
+            { id: 1, highlight_count: 1 },
+            { id: 2, highlight_count: 1 },
+          ],
+        },
+        { code: 'B', videos: [{ id: 3, highlight_count: 1 }] },
+      ],
+      total: 10,
+    }),
+    fetchMarks: async () => ({ items: [{ time: 0 }] }),
+  })
+  const merged = appendHighlightBatch(first, batch)
+  assert.equal(merged.nextOffset, 6)
+  assert.equal(merged.hasMore, true)
+  assert.deepEqual(
+    merged.groups.map((group) => group.video.id),
+    [1, 2, 3]
+  )
+  assert.equal(merged.groups[0].doc.items.length, 1)
+  assert.equal(first.groups[0].doc.items.length, 0)
+  const empty = await loadHighlightBatch({
+    snapshot: { jav: false, query: {} },
+    offset: merged.nextOffset,
+    fetcher: async () => ({ items: [], total: 10 }),
+    fetchMarks: () => assert.fail('No marks should be read for an empty batch'),
+  })
+  assert.equal(empty.nextOffset, 6)
+  assert.equal(empty.hasMore, false)
+  assert.equal(appendHighlightBatch(merged, empty).groups.length, 3)
 })
 
 test('preview requests are bounded to two and canceled waiting cards never read media', async () => {

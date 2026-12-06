@@ -4,17 +4,15 @@ import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import AppModal from '@/shared/ui/AppModal'
+import WaterfallLoader from '@/shared/ui/WaterfallLoader'
 import HighlightModal from '@/features/highlights/components/HighlightModal'
 import HighlightThumbnail from '@/features/highlights/components/HighlightThumbnail'
-import { fetchHighlights, playHighlights } from '@/features/highlights/api'
+import { playHighlights } from '@/features/highlights/api'
 import { fetchVideos } from '@/features/video/api'
 import { fetchJavs } from '@/features/jav/api'
 import { collectHighlightVideos, formatHighlightTime } from '@/features/highlights/model'
-import {
-  HIGHLIGHT_PAGE_SIZE,
-  highlightQueueStart,
-  loadHighlightPage,
-} from '@/features/highlights/library'
+import { highlightQueueStart } from '@/features/highlights/library'
+import useHighlightLibrary from '@/query/useHighlightLibrary'
 import { createHighlightThumbnailQueue } from '@/features/highlights/thumbnailQueue'
 import { getVideoDisplayName } from '@/utils/display'
 import { getErrorMessage } from '@/utils/errors'
@@ -22,12 +20,9 @@ import { zh } from '@/utils/i18n'
 import '@/features/highlights/highlightLibrary.css'
 
 export default function HighlightLibrary({ snapshot, enabled, onClose }) {
-  const [page, setPage] = useState(1)
-  const [data, setData] = useState({ groups: [], total: 0 })
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const { data, loading, refreshing, loadingMore, error, moreError, refresh, loadMore } =
+    useHighlightLibrary(snapshot)
   const [notice, setNotice] = useState('')
-  const [version, setVersion] = useState(0)
   const [busy, setBusy] = useState(false)
   const [seconds, setSeconds] = useState(30)
   const [lead, setLead] = useState(0)
@@ -36,40 +31,9 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
   const action = useRef(null)
   const queue = useMemo(() => createHighlightThumbnailQueue(), [])
   const fetcher = snapshot.jav ? fetchJavs : fetchVideos
-  const lastPage = Math.max(1, Math.ceil(data.total / HIGHLIGHT_PAGE_SIZE))
   const markCount = data.groups.reduce((count, group) => count + (group.doc?.items.length || 0), 0)
 
   useEffect(() => () => action.current?.abort(), [])
-  useEffect(() => {
-    const refresh = () => setVersion((value) => value + 1)
-    window.addEventListener('javboss-highlights-changed', refresh)
-    return () => window.removeEventListener('javboss-highlights-changed', refresh)
-  }, [])
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    setError('')
-    void loadHighlightPage({
-      snapshot,
-      page,
-      fetcher,
-      fetchMarks: fetchHighlights,
-      signal: controller.signal,
-    })
-      .then((result) => {
-        if (controller.signal.aborted) return
-        const end = Math.max(1, Math.ceil(result.total / HIGHLIGHT_PAGE_SIZE))
-        if (page > end) setPage(end)
-        else setData(result)
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) setError(getErrorMessage(err))
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => controller.abort()
-  }, [snapshot, page, fetcher, version])
 
   const play = async (video, time, continuous = false) => {
     const controller = new AbortController()
@@ -202,16 +166,17 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
         <div className="highlight-library__actions">
           <button
             type="button"
-            disabled={loading || busy}
+            disabled={loading || refreshing || busy}
             className="highlight-library__secondary"
-            onClick={() => setVersion((value) => value + 1)}
+            onClick={refresh}
           >
-            <RefreshRoundedIcon fontSize="small" /> {zh('刷新', 'Refresh')}
+            <RefreshRoundedIcon fontSize="small" />{' '}
+            {refreshing ? zh('刷新中…', 'Refreshing…') : zh('刷新', 'Refresh')}
           </button>
           <button
             type="button"
             className="highlight-library__primary"
-            disabled={!enabled || loading || busy || !data.total || Boolean(error)}
+            disabled={!enabled || loading || refreshing || busy || !data.total || Boolean(error)}
             onClick={() => play(null, null, true)}
           >
             <PlayArrowRoundedIcon fontSize="small" />
@@ -219,7 +184,11 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
           </button>
         </div>
       </div>
-      <div ref={scrollRoot} className="highlight-library__body" aria-busy={loading}>
+      <div
+        ref={scrollRoot}
+        className="highlight-library__body"
+        aria-busy={loading || refreshing || loadingMore}
+      >
         {notice && (
           <p role="status" className="highlight-library__notice">
             {notice}
@@ -237,10 +206,10 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
           <div role="status" className="highlight-library__empty">
             {zh('正在整理亮点…', 'Loading highlights…')}
           </div>
-        ) : error ? (
+        ) : error && !data.groups.length ? (
           <div role="alert" className="highlight-library__empty">
             <p>{error}</p>
-            <button type="button" onClick={() => setVersion((value) => value + 1)}>
+            <button type="button" onClick={refresh}>
               {zh('重新加载', 'Try again')}
             </button>
           </div>
@@ -350,14 +319,49 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
             </section>
           ))
         )}
+        {!loading && error && data.groups.length > 0 && (
+          <div role="alert" className="highlight-library__notice">
+            {error}{' '}
+            <button
+              type="button"
+              className="highlight-library__text-button"
+              disabled={refreshing}
+              onClick={refresh}
+            >
+              {zh('重新加载', 'Try again')}
+            </button>
+          </div>
+        )}
+        {!loading && moreError && (
+          <div role="alert" className="highlight-library__load-error">
+            <p>
+              {zh(
+                '后续内容加载失败，已加载的亮点仍可浏览。',
+                'Could not load more. Your loaded highlights are still available.'
+              )}
+            </p>
+            <p>{moreError}</p>
+            <button type="button" className="highlight-library__secondary" onClick={loadMore}>
+              {zh('重试加载', 'Retry loading')}
+            </button>
+          </div>
+        )}
+        <WaterfallLoader
+          enabled={!loading && !refreshing && !error && !moreError && data.total > 0}
+          hasMore={data.hasMore}
+          loading={loadingMore}
+          onLoadMore={loadMore}
+          rootRef={scrollRoot}
+          rootMargin="240px 0px"
+        />
       </div>
       <footer className="highlight-library__footer">
         <span>
           {loading
             ? zh('加载中…', 'Loading…')
             : zh(
-                `本页 ${data.groups.length} 个视频 · ${markCount} 个亮点`,
-                `${data.groups.length} videos · ${markCount} highlights on this page`
+                `已加载 ${data.groups.length} 个视频 · ${markCount} 个亮点`,
+                `${data.groups.length} videos · ${markCount} highlights loaded`
               )}
           <small>
             {zh(
@@ -366,31 +370,15 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
             )}
           </small>
         </span>
-        <nav aria-label={zh('亮点库分页', 'Highlight library pages')}>
-          <button
-            type="button"
-            disabled={loading || page <= 1}
-            onClick={() => {
-              setPage((value) => value - 1)
-              scrollRoot.current?.scrollTo(0, 0)
-            }}
-          >
-            {zh('上一页', 'Previous')}
-          </button>
-          <span>
-            {page} / {lastPage}
-          </span>
-          <button
-            type="button"
-            disabled={loading || page >= lastPage}
-            onClick={() => {
-              setPage((value) => value + 1)
-              scrollRoot.current?.scrollTo(0, 0)
-            }}
-          >
-            {zh('下一页', 'Next')}
-          </button>
-        </nav>
+        <span className="highlight-library__scroll-hint">
+          {loadingMore
+            ? zh('正在加载更多…', 'Loading more…')
+            : data.hasMore
+              ? zh('向下滚动，自动加载更多', 'Scroll down to load more')
+              : !loading && data.total > 0
+                ? zh('已到底部', 'End of list')
+                : ''}
+        </span>
       </footer>
       {managing && <HighlightModal videos={managing} onClose={() => setManaging(null)} />}
     </AppModal>
