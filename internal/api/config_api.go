@@ -108,7 +108,6 @@ func updateConfig(c *gin.Context) {
 		JavHideSeries             *bool                      `json:"jav_hide_series"`
 		JavHideIdols              *bool                      `json:"jav_hide_idols"`
 		JavHideTags               *bool                      `json:"jav_hide_tags"`
-		JavHideActions            *bool                      `json:"jav_hide_actions"`
 		JavFavoriteRatingFull     *bool                      `json:"jav_favorite_rating_show_full"`
 		JavEntityOpenMode         string                     `json:"jav_entity_open_mode"`
 		JavWaterfallDefault       *bool                      `json:"jav_waterfall_default"`
@@ -318,9 +317,6 @@ func updateConfig(c *gin.Context) {
 	}
 	if req.JavHideTags != nil {
 		entries["jav_hide_tags"] = strconv.FormatBool(*req.JavHideTags)
-	}
-	if req.JavHideActions != nil {
-		entries["jav_hide_actions"] = strconv.FormatBool(*req.JavHideActions)
 	}
 	if req.JavFavoriteRatingFull != nil {
 		entries["jav_favorite_rating_show_full"] = strconv.FormatBool(*req.JavFavoriteRatingFull)

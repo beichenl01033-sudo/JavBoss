@@ -79,6 +79,8 @@ export default function App() {
     javSeriesName,
     javPrefix,
     javSoloOnly,
+    javActorCounts,
+    javMovieType,
     javFavoriteRatingEnabled,
     javFavoriteRatingMin,
     javFavoriteRatingMax,
@@ -125,6 +127,8 @@ export default function App() {
       javSeriesName: s.javSeriesName,
       javPrefix: s.javPrefix,
       javSoloOnly: s.javSoloOnly,
+      javActorCounts: s.javActorCounts,
+      javMovieType: s.javMovieType,
       javFavoriteRatingEnabled: s.javFavoriteRatingEnabled,
       javFavoriteRatingMin: s.javFavoriteRatingMin,
       javFavoriteRatingMax: s.javFavoriteRatingMax,
@@ -525,6 +529,8 @@ export default function App() {
             seriesId: null,
             prefix: item?.prefix || '',
             soloOnly: false,
+            actorCounts: [],
+            movieType: '',
             favoriteRatingEnabled: false,
             favoriteGroupId: null,
             random: false,
@@ -575,6 +581,8 @@ export default function App() {
             seriesName: '',
             prefix: '',
             soloOnly: false,
+            actorCounts: [],
+            movieType: '',
             favoriteRatingEnabled: false,
             idolProfileFilters: createDefaultIdolProfileFilters(),
             favoriteGroupId: targetGroupId,
@@ -799,6 +807,8 @@ export default function App() {
         seriesName={javSeriesName}
         prefix={javPrefix}
         soloOnly={javSoloOnly}
+        actorCounts={javActorCounts}
+        movieType={javMovieType}
         preferChineseName={configFlag(config?.jav_idol_prefer_chinese_name)}
         showSimplifiedTags={configFlag(config?.jav_tag_show_simplified)}
         favoriteGroupId={javFavoriteGroupId}

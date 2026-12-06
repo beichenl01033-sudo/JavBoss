@@ -41,6 +41,8 @@ export function javQuery(state) {
     seriesId: state.javSeriesId,
     prefix: state.javPrefix,
     soloOnly: state.javSoloOnly,
+    actorCounts: state.javActorCounts,
+    movieType: state.javMovieType,
     favoriteRatingEnabled: state.javFavoriteRatingEnabled,
     favoriteRatingMin: state.javFavoriteRatingMin,
     favoriteRatingMax: state.javFavoriteRatingMax,

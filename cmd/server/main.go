@@ -254,7 +254,6 @@ func run() int {
 			download.Start(ctx)
 			enrichment.StartCensoredStudioEnrichment(ctx, time.Minute)
 			enrichment.StartCensoredSeriesEnrichment(ctx, time.Minute)
-			enrichment.StartCensoredIdolEnrichment(ctx, time.Minute)
 			enrichment.StartUncensoredStudioEnrichment(ctx, time.Minute)
 			enrichment.StartUncensoredSeriesEnrichment(ctx, time.Minute)
 			enrichment.StartUncensoredIdolEnrichment(ctx, time.Minute)
@@ -373,6 +372,7 @@ func applyRuntimeConfig(ctx context.Context) map[string]string {
 		return nil
 	}
 	util.SetProxySettings(cfg["proxy_mode"], cfg["proxy_host"], cfg["proxy_port"])
+	scrape.ApplyProviderBaseURLConfig(cfg)
 	return cfg
 }
 
