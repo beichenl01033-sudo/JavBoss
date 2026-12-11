@@ -15,6 +15,7 @@ function createHarness({
   respond,
   framed = false,
   site = "javdb",
+  mirror = false,
 } = {}) {
   const timers = new Map();
   const listeners = {};
@@ -59,7 +60,10 @@ function createHarness({
         return null;
       },
       insertBefore(badge, sibling) {
-        assert.equal(sibling, label ? this.code.nextSibling : null);
+        assert.equal(
+          sibling,
+          label || site === "avsox" ? this.code.nextSibling : null,
+        );
         attach(badge, this, this);
       },
     };
@@ -96,6 +100,8 @@ function createHarness({
     querySelectorAll(selector) {
       if (selector === "[data-javboss-ownership]")
         return [...entries, ...blocks].flatMap((entry) => entry.badges);
+      if (selector.startsWith("a.movie-card .movie-meta"))
+        return entries.map((entry) => entry.code);
       if (
         [
           ".movie-list .item",
@@ -151,17 +157,16 @@ function createHarness({
       };
     },
   };
+  const officialOrigin = {
+    javbus: "https://www.javbus.com",
+    javdb: "https://javdb.com",
+    javlibrary: "https://www.javlibrary.com",
+    avsox: "https://avsox.shop",
+    ltxlib: "https://ltxlib.dpdns.org",
+  }[site];
+  const origin = mirror ? `https://${site}.mirror.example` : officialOrigin;
   const window = {
-    location: {
-      origin:
-        site === "ltxlib"
-          ? "https://ltxlib.dpdns.org"
-          : `https://${site === "javdb" ? site : "www." + site}.com`,
-      href:
-        site === "ltxlib"
-          ? "https://ltxlib.dpdns.org/"
-          : `https://${site === "javdb" ? site : "www." + site}.com/`,
-    },
+    location: { origin, href: `${origin}/` },
     setTimeout(callback) {
       timers.set(++nextTimer, callback);
       return nextTimer;
@@ -195,6 +200,9 @@ function createHarness({
     },
   };
   vm.runInNewContext(source, {
+    JavBossJavDBParser: site === "javdb" && mirror ? {} : undefined,
+    JavBossAvsoxParser:
+      site === "avsox" ? { codeElement: () => blocks[0]?.code } : undefined,
     Date: { now: () => now },
     window,
     URL,
@@ -232,6 +240,8 @@ function createHarness({
     refresh: () => messageListener({ type: "JAVBOSS_JAV_OWNERSHIP_REFRESH" }),
     toggle: (enabled) =>
       messageListener({ type: "JAVBOSS_OWNERSHIP_SETTINGS_CHANGED", enabled }),
+    removeMirror: () =>
+      messageListener({ type: "JAVBOSS_MIRRORS_DISABLED", origins: [origin] }),
     respond: (callback) => {
       responder = callback;
     },
@@ -243,6 +253,26 @@ function createHarness({
     },
   };
 }
+
+test("AVSOX mirrors mark list and detail codes and clear both when disabled", async () => {
+  const h = createHarness({
+    site: "avsox",
+    mirror: true,
+    list: ["ABC-123", "ABC-124"],
+    detail: [["番号", "ABC-123"]],
+  });
+  await h.flush();
+  assert.deepEqual(h.calls, [["ABC-123", "ABC-124"]]);
+  assert.equal(h.entries[0].badges[0]?.textContent, "已拥有");
+  assert.equal(h.entries[1].badges.length, 0);
+  assert.equal(h.blocks[0].badges[0]?.textContent, "已拥有");
+  h.removeMirror();
+  h.toggle(true);
+  await h.flush();
+  assert.equal(h.entries[0].badges.length, 0);
+  assert.equal(h.blocks[0].badges.length, 0);
+  assert.equal(h.calls.length, 1);
+});
 
 test("JavDB marks list covers and detail codes once, sharing a batch for duplicates", async () => {
   const h = createHarness({

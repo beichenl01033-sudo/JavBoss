@@ -78,10 +78,10 @@ curl -fsSL https://raw.githubusercontent.com/Solr159/JavBoss/main/scripts/instal
 
 点击下载对应系统的最新版发布包并解压：
 
-- [Windows](https://github.com/Solr159/JavBoss/releases/download/v2.1.7/javboss-v2.1.7-windows-x86_64.zip)
-- [Linux](https://github.com/Solr159/JavBoss/releases/download/v2.1.7/javboss-v2.1.7-linux-x86_64.zip)
-- [macOS-x86_64](https://github.com/Solr159/JavBoss/releases/download/v2.1.7/javboss-v2.1.7-macos-x86_64.zip)（适用于 Intel 芯片的 macOS）
-- [macOS-arm64](https://github.com/Solr159/JavBoss/releases/download/v2.1.7/javboss-v2.1.7-macos-arm64.zip)（适用于 M 芯片的 macOS）
+- [Windows](https://github.com/Solr159/JavBoss/releases/download/v2.1.8/javboss-v2.1.8-windows-x86_64.zip)
+- [Linux](https://github.com/Solr159/JavBoss/releases/download/v2.1.8/javboss-v2.1.8-linux-x86_64.zip)
+- [macOS-x86_64](https://github.com/Solr159/JavBoss/releases/download/v2.1.8/javboss-v2.1.8-macos-x86_64.zip)（适用于 Intel 芯片的 macOS）
+- [macOS-arm64](https://github.com/Solr159/JavBoss/releases/download/v2.1.8/javboss-v2.1.8-macos-arm64.zip)（适用于 M 芯片的 macOS）
 
 也可以前往 [Releases](https://github.com/Solr159/JavBoss/releases) 页面查看所有版本。
 
@@ -151,13 +151,13 @@ Docker 部署下默认只能使用网页播放器，如需使用 MPV 可参考[C
 
 ## 目录扫描和 JAV 刮削说明
 
-程序默认会自动持续对目录进行扫描，扫描过程中同步进行 JAV 刮削，相邻两次扫描间隔为1分钟。
+**Q：一次完整的目录扫描会做什么？**
 
-可以在 `设置` -> `目录管理` -> `扫描设置` 中修改相邻扫描间隔或关闭自动扫描。也可点击 `手动扫描` 立刻触发一次目录扫描和 JAV 刮削。
+A：遍历目录及其子目录，同步新增、变更和删除的视频文件记录，并根据番号关联或刮削 JAV 信息；同时按需安排视频封面截图生成和 JAV 封面下载，这些图片任务可能在扫描结束后继续执行。
 
-一旦目录内容发生任何变化（比如有新视频入库、旧视频被删除、视频移动等），需要再进行一次目录扫描和 JAV 刮削完成内容的更新同步，请根据个人的扫描设置自行把握扫描时机。
+**Q：什么时候需要再次进行扫描？**
 
-对于通过 docker 部署在 NAS 中长期运行的用户，建议调大扫描间隔或者关闭自动扫描，避免影响硬盘寿命。
+A：新增、删除、移动、重命名或修改视频文件后，需要再次扫描以同步视频库；部分视频如果刮削失败，也可以再次扫描重试。启用自动扫描后可等待下一轮扫描，或点击 `手动扫描` 立即同步。
 
 **请注意一次扫描并不能保证所有可刮削的视频都被成功刮削，原因是每次扫描过程中每个视频只会尝试一次刮削，可能会因为网络抖动或者网站风控等原因导致部分请求失败，个人实测每次扫描约1%左右的视频会刮削失败，需要再扫描一次。**
 
@@ -204,7 +204,7 @@ docker compose up -d
 2. 点击浏览器工具栏中的“JavBoss 助手”，在“连接设置”中填写 JavBoss 访问地址和 API 令牌，点击“测试连接”确认可用。
 3. 按需开启功能，设置修改后自动保存。
 
-扩展不是必须的，有以上需要的可[点击此处](https://github.com/Solr159/JavBoss/releases/download/v2.1.7/javboss-browser-extension-v0.14.3.zip)下载。
+扩展不是必须的，有以上需要的可[点击此处](https://github.com/Solr159/JavBoss/releases/download/browser-extension-v0.15.1/javboss-browser-extension-v0.15.1.zip)下载。
 
 
 ## Client 模式

@@ -11,7 +11,7 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage"],
+  "permissions": ["storage", "scripting"],
   "host_permissions": [
     "https://www.javbus.com/*",
     "https://www.javlibrary.com/*",
@@ -48,7 +48,11 @@
       "matches": ["https://javdb.com/*"],
       "all_frames": true,
       "run_at": "document_start",
-      "js": ["content/javdb-parser.js", "content/scrape-content.js"]
+      "js": [
+        "content/javdb-parser.js",
+        "content/javdb-assist.js",
+        "content/scrape-content.js"
+      ]
     },
     {
       "matches": ["https://avsox.shop/*"],
@@ -61,6 +65,7 @@
         "https://javdb.com/*",
         "https://www.javbus.com/*",
         "https://www.javlibrary.com/*",
+        "https://avsox.shop/*",
         "https://ltxlib.dpdns.org/*"
       ],
       "run_at": "document_idle",

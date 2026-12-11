@@ -1,11 +1,19 @@
 (() => {
-  const collect = {
-    "https://javdb.com": javDBTargets,
-    "https://www.javbus.com": javBusTargets,
-    "https://www.javlibrary.com": javLibraryTargets,
-    "https://ltxlib.dpdns.org": ltxTargets,
-  }[window.location.origin];
-  if (window.top !== window || !collect) return;
+  if (window.top !== window) return;
+  const origin = window.location.origin;
+  const collect =
+    {
+      "https://javdb.com": javDBTargets,
+      "https://www.javbus.com": javBusTargets,
+      "https://www.javlibrary.com": javLibraryTargets,
+      "https://avsox.shop": avsoxTargets,
+      "https://ltxlib.dpdns.org": ltxTargets,
+    }[origin] ||
+    (globalThis.JavBossJavDBParser && javDBTargets) ||
+    (globalThis.JavBossJavBusParser && javBusTargets) ||
+    (globalThis.JavBossJavLibraryParser && javLibraryTargets) ||
+    (globalThis.JavBossAvsoxParser && avsoxTargets);
+  if (!collect) return;
 
   const badgeSelector = "[data-javboss-ownership]";
   const cache = new Map();
@@ -14,6 +22,7 @@
   let timer;
   let lastRefresh = Date.now();
   let enabled = true;
+  let mirrorDisabled = false;
 
   function ltxTargets() {
     return Array.from(document.querySelectorAll("article.card[data-code]")).map(
@@ -113,6 +122,20 @@
         code,
         cell: anchor.tagName === "TD",
       });
+    return result;
+  }
+
+  function avsoxTargets() {
+    const result = [];
+    for (const anchor of document.querySelectorAll(
+      "a.movie-card .movie-meta > span:first-child, a.movie-box .photo-info date:first-of-type",
+    )) {
+      const code = anchor.textContent.trim();
+      if (code) result.push({ host: anchor.parentElement, anchor, code });
+    }
+    const anchor = globalThis.JavBossAvsoxParser?.codeElement(document);
+    const code = anchor?.textContent.trim();
+    if (code) result.push({ host: anchor.parentElement, anchor, code });
     return result;
   }
 
@@ -257,22 +280,35 @@
   }
 
   chrome.runtime.onMessage.addListener((message) => {
+    if (
+      message?.type === "JAVBOSS_MIRRORS_DISABLED" &&
+      message.origins.includes(origin)
+    ) {
+      mirrorDisabled = true;
+      enabled = false;
+      refresh();
+    }
+    if (mirrorDisabled) return;
     if (message?.type === "JAVBOSS_JAV_OWNERSHIP_REFRESH") refresh();
     if (message?.type === "JAVBOSS_OWNERSHIP_SETTINGS_CHANGED") {
       enabled = message.enabled === true;
       refresh();
     }
   });
-  new MutationObserver(schedule).observe(document.body, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-  });
+  function start() {
+    new MutationObserver(schedule).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    schedule();
+  }
+  if (document.body) start();
+  else document.addEventListener("DOMContentLoaded", start, { once: true });
   window.addEventListener("focus", () => {
     if (Date.now() - lastRefresh >= 30000) refresh();
   });
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) refresh();
   });
-  schedule();
 })();
