@@ -595,6 +595,64 @@ async function submitMagnetDownload(message) {
   return { ok: true };
 }
 
+const LTX_CATALOG_MAX_ITEMS = 100000;
+const LTX_CATALOG_MAX_BYTES = 16 * 1024 * 1024;
+
+// Reads the last saved catalogue so the LTX page can merge a quick update into
+// it; `summary` omits the item list for the panel status line.
+async function readLtxCatalog(serverUrl, token, summary) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  try {
+    const response = await fetch(
+      new URL("extension/ltx/catalog", `${serverUrl}/`).href,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: "omit",
+        redirect: "error",
+        signal: controller.signal,
+      },
+    );
+    if (response.status === 401)
+      return {
+        ok: false,
+        error: "API 令牌无效或已过期，请在 JavBoss 中重新生成后更新扩展 Token",
+      };
+    if (!response.ok)
+      return {
+        ok: false,
+        error: `读取 JavBoss 中的 LTX 目录失败（HTTP ${response.status}），请确认 JavBoss 已更新`,
+      };
+    const result = await response.json();
+    if (
+      !result ||
+      typeof result.complete !== "boolean" ||
+      !Array.isArray(result.items)
+    )
+      return { ok: false, error: "JavBoss 返回的 LTX 目录无效" };
+    const catalog = {
+      complete: result.complete,
+      total: result.total,
+      confirmed: result.confirmed,
+      pending: result.pending,
+      updated_at: result.updated_at,
+      full_synced_at: result.full_synced_at,
+      latest_added_at: result.latest_added_at || "",
+    };
+    if (!summary)
+      catalog.items = result.items.map((item) => ({
+        code: String(item.code),
+        pending: item.pending === true,
+      }));
+    return { ok: true, catalog };
+  } catch {
+    return { ok: false, error: "无法连接 JavBoss，请检查 Server 地址后重试" };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 // Only the isolated content script on LTX can submit public catalogue data.
 // Tokens stay in the worker; no website is granted CORS access to JavBoss.
 async function ltxCatalogOperation(message, sender) {
@@ -610,6 +668,11 @@ async function ltxCatalogOperation(message, sender) {
     sender.frameId > 0
   ) {
     return { ok: false, error: "invalid LTX sync origin" };
+  }
+  if (message.action === "sleep") {
+    const ms = Math.min(Math.max(Number(message.ms) || 0, 0), 5000);
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    return { ok: true };
   }
   await requirePrivateStorage();
   const stored = await JavBossSettings.get(CONNECTION_SETTINGS_KEY);
@@ -633,12 +696,17 @@ async function ltxCatalogOperation(message, sender) {
     await JavBossSettings.set({ [key]: null });
     return { ok: true };
   }
+  if (message.action === "status" || message.action === "catalog")
+    return readLtxCatalog(serverUrl, token, message.action === "status");
   const payload = message.payload;
   if (
     !payload ||
     !Array.isArray(payload.items) ||
-    payload.items.length > 20000 ||
-    JSON.stringify(payload).length > 4 * 1024 * 1024 ||
+    payload.items.length > LTX_CATALOG_MAX_ITEMS ||
+    JSON.stringify(payload).length > LTX_CATALOG_MAX_BYTES ||
+    (payload.latestAddedAt !== undefined &&
+      payload.latestAddedAt !== "" &&
+      !Number.isFinite(Date.parse(payload.latestAddedAt))) ||
     payload.items.some(
       (item) =>
         typeof item?.code !== "string" ||
@@ -660,6 +728,7 @@ async function ltxCatalogOperation(message, sender) {
   }
   if (message.action !== "commit")
     return { ok: false, error: "invalid LTX sync action" };
+  const incremental = payload.mode === "incremental";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
   try {
@@ -677,6 +746,14 @@ async function ltxCatalogOperation(message, sender) {
         body: JSON.stringify({
           source: origin,
           complete: true,
+          mode: incremental ? "incremental" : "full",
+          ...(payload.latestAddedAt
+            ? {
+                latest_added_at: new Date(
+                  Date.parse(payload.latestAddedAt),
+                ).toISOString(),
+              }
+            : {}),
           total: payload.total,
           confirmed: payload.confirmed,
           pending: payload.pending,
@@ -687,6 +764,11 @@ async function ltxCatalogOperation(message, sender) {
         }),
       },
     );
+    if (response.status === 409)
+      return {
+        ok: false,
+        error: "JavBoss 中还没有完整目录，请先点“完整同步”；旧缓存未替换",
+      };
     if (!response.ok)
       return {
         ok: false,
@@ -702,8 +784,14 @@ async function ltxCatalogOperation(message, sender) {
         error: "LTX 保存响应无效，检查点已保留，请确认后端已更新",
       };
     }
-    await JavBossSettings.set({ [key]: null });
-    return { ok: true, total: result.total, updatedAt: result.updated_at };
+    // A quick update leaves a paused full sync resumable.
+    if (!incremental) await JavBossSettings.set({ [key]: null });
+    return {
+      ok: true,
+      total: result.total,
+      updatedAt: result.updated_at,
+      fullSyncedAt: result.full_synced_at,
+    };
   } catch {
     return {
       ok: false,

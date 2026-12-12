@@ -65,7 +65,7 @@ func TestLtxFilterReachesAllListEndpoints(t *testing.T) {
 		request(endpoint, "ltx_local=invalid", 400, 0)
 	}
 	snapshot := ltxcatalog.Snapshot{Source: ltxcatalog.Source, Complete: true, Total: 1, Confirmed: 1, Items: []ltxcatalog.Item{{Code: "ABC-001"}}}
-	if _, err := ltxcatalog.Save(highlightDataDir(), snapshot); err != nil {
+	if _, err := ltxcatalog.Save(highlightDataDir(), snapshot, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, endpoint := range endpoints {
@@ -111,7 +111,7 @@ func TestLtxFilterRequiresCompleteCacheAndValidStatus(t *testing.T) {
 		request("ltx_catalog="+status, 409)
 	}
 	snapshot := ltxcatalog.Snapshot{Source: ltxcatalog.Source, Complete: true, Total: 2, Confirmed: 1, Pending: 1, Items: []ltxcatalog.Item{{Code: "abc-001"}, {Code: "DEF_002", Pending: true}}}
-	if _, err := ltxcatalog.Save(highlightDataDir(), snapshot); err != nil {
+	if _, err := ltxcatalog.Save(highlightDataDir(), snapshot, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ status, codes string }{{"confirmed", `["ABC001"]`}, {"pending", `["DEF002"]`}, {"not_found", `["ABC001","DEF002"]`}} {

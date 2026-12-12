@@ -78,7 +78,7 @@ func TestJavTagOptionsPreservePersonalDirectoryLtxAndHighlightScope(t *testing.T
 	request("/jav/tag-options?ltx_catalog=confirmed", nil, 409)
 	snapshot := ltxcatalog.Snapshot{Source: ltxcatalog.Source, Complete: true, Total: 3, Confirmed: 2, Pending: 1,
 		Items: []ltxcatalog.Item{{Code: "ABC-001"}, {Code: "ABC-003", Pending: true}, {Code: "ABC-004"}}}
-	if _, err := ltxcatalog.Save(highlightDataDir(), snapshot); err != nil {
+	if _, err := ltxcatalog.Save(highlightDataDir(), snapshot, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {

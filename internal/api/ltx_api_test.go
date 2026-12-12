@@ -59,6 +59,29 @@ func TestLtxCatalogueTokenBoundaryAndAtomicImport(t *testing.T) {
 	if err != nil || saved.Total != 2 || saved.Items[0].Code != "ABC-123" {
 		t.Fatal(saved, err)
 	}
+	incremental := strings.Replace(strings.Replace(valid, `"total":2,"confirmed":1`, `"mode":"incremental","latest_added_at":"2026-12-11T23:28:35.398Z","total":3,"confirmed":2`, 1), `"items":[`, `"items":[{"code":"NEW-001","pending":false},`, 1)
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{{strings.Replace(incremental, `"incremental"`, `"partial"`, 1), 400}, {incremental, 200}} {
+		if got := request(tc.body, token, javBossExtensionOrigin); got.Code != tc.status {
+			t.Fatalf("status %d, want %d: %s", got.Code, tc.status, got.Body)
+		}
+	}
+	merged, err := ltxcatalog.Load(filepath.Dir(deps.config.DatabasePath))
+	if err != nil || merged.Total != 3 || !merged.FullSyncedAt.Equal(saved.FullSyncedAt) || merged.LatestAddedAt == nil {
+		t.Fatal(merged, err)
+	}
+	// The extension reads the previous cache with its token to merge new entries.
+	get := httptest.NewRequest("GET", "/extension/ltx/catalog", nil)
+	get.Header.Set("Authorization", "Bearer "+token)
+	get.Header.Set("Origin", javBossExtensionOrigin)
+	got := httptest.NewRecorder()
+	router.ServeHTTP(got, get)
+	var fetched ltxcatalog.Snapshot
+	if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &fetched) != nil || fetched.Total != 3 || fetched.LatestAddedAt == nil {
+		t.Fatal(got.Code, got.Body)
+	}
 	req := httptest.NewRequest(http.MethodOptions, "/extension/ltx/catalog", nil)
 	req.Header.Set("Origin", javBossExtensionOrigin)
 	req.Header.Set("Access-Control-Request-Method", "POST")

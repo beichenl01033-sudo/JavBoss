@@ -32,15 +32,15 @@ export default function LtxCatalogSettings() {
       <h3 className="font-semibold">{zh('LTX 目录同步', 'LTX catalogue sync')}</h3>
       <p className="text-sm text-zinc-600 dark:text-ui-secondary">
         {zh(
-          '配置上方 API 令牌后，在装有最新版 JavBoss 助手的浏览器打开新站首页，点击“同步 / 继续同步”。只同步番号与收录状态，不下载视频；同步失败保留旧缓存。',
-          'Configure the API token above, open the catalogue in a browser with the latest JavBoss helper, and select Sync. Only movie codes and catalogue status are imported; failed syncs retain the previous cache.'
+          '配置上方 API 令牌后，在装有最新版 JavBoss 助手的浏览器打开新站首页。首次点击“完整同步”，之后日常点击“快速更新”（只读取新入库作品），每周左右完整同步一次以校准下架和状态变化。只同步番号与收录状态，不下载视频；同步失败保留旧缓存。',
+          'Configure the API token above and open the catalogue in a browser with the latest JavBoss helper. Run a Full sync first, then use Quick update day to day (it reads only newly added titles) and a Full sync about weekly to catch removals and status changes. Only movie codes and catalogue status are imported; failed syncs retain the previous cache.'
         )}
       </p>
       <p className="text-sm" role="status">
         {catalog?.complete
           ? zh(
-              `缓存 ${catalog.total} 条：已确认 ${catalog.confirmed}，待确认 ${catalog.pending}；更新于 ${new Date(catalog.updated_at).toLocaleString()}`,
-              `${catalog.total} cached: ${catalog.confirmed} confirmed, ${catalog.pending} pending; updated ${new Date(catalog.updated_at).toLocaleString()}`
+              `缓存 ${catalog.total} 条：已确认 ${catalog.confirmed}，待确认 ${catalog.pending}；更新于 ${new Date(catalog.updated_at).toLocaleString()}，上次完整同步 ${new Date(catalog.full_synced_at || catalog.updated_at).toLocaleString()}`,
+              `${catalog.total} cached: ${catalog.confirmed} confirmed, ${catalog.pending} pending; updated ${new Date(catalog.updated_at).toLocaleString()}, last full sync ${new Date(catalog.full_synced_at || catalog.updated_at).toLocaleString()}`
             )
           : zh(
               '尚无完整目录缓存，不能据此判断新站是否收录。',

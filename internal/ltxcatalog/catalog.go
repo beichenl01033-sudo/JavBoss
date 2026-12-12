@@ -1,5 +1,7 @@
 // Package ltxcatalog stores complete, browser-observed public catalogue snapshots.
 // A failed or partial import never replaces the last successful snapshot.
+// Incremental imports are still complete snapshots (the extension merges new
+// entries into the previous cache); they only keep the last full-sync time.
 package ltxcatalog
 
 import (
@@ -15,8 +17,8 @@ import (
 	"time"
 )
 
-const MaxItems = 20000
-const MaxBytes = 4 << 20
+const MaxItems = 100000
+const MaxBytes = 16 << 20
 const Source = "https://ltxlib.dpdns.org"
 
 type Item struct {
@@ -30,8 +32,16 @@ type Snapshot struct {
 	Confirmed int       `json:"confirmed"`
 	Pending   int       `json:"pending"`
 	UpdatedAt time.Time `json:"updated_at"`
-	Items     []Item    `json:"items"`
+	// FullSyncedAt is server-assigned; incremental imports carry it forward.
+	FullSyncedAt time.Time `json:"full_synced_at"`
+	// LatestAddedAt is the newest site ingest time seen, the starting point of
+	// the next incremental scan.
+	LatestAddedAt *time.Time `json:"latest_added_at,omitempty"`
+	Items         []Item     `json:"items"`
 }
+
+// ErrNoFullSnapshot rejects incremental imports without a full-sync baseline.
+var ErrNoFullSnapshot = errors.New("no complete catalogue to update incrementally")
 
 var mu sync.Mutex
 var codePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,127}$`)
@@ -59,12 +69,19 @@ func Validate(s Snapshot) error {
 	if pending != s.Pending {
 		return errors.New("catalogue status counts do not match")
 	}
+	if s.LatestAddedAt != nil && s.LatestAddedAt.IsZero() {
+		return errors.New("invalid catalogue ingest time")
+	}
 	return nil
 }
 
 func Load(root string) (Snapshot, error) {
 	mu.Lock()
 	defer mu.Unlock()
+	return load(root)
+}
+
+func load(root string) (Snapshot, error) {
 	var s Snapshot
 	if root == "" {
 		return s, errors.New("catalogue storage unavailable")
@@ -90,10 +107,16 @@ func Load(root string) (Snapshot, error) {
 	if err := Validate(s); err != nil {
 		return s, err
 	}
+	if s.FullSyncedAt.IsZero() {
+		// Caches written before incremental sync existed were always full.
+		s.FullSyncedAt = s.UpdatedAt
+	}
 	return s, nil
 }
 
-func Save(root string, s Snapshot) (Snapshot, error) {
+// Save replaces the cache. A full import resets the full-sync time; an
+// incremental import requires a previous complete cache and keeps its time.
+func Save(root string, s Snapshot, incremental bool) (Snapshot, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	if root == "" {
@@ -102,7 +125,23 @@ func Save(root string, s Snapshot) (Snapshot, error) {
 	if err := Validate(s); err != nil {
 		return s, err
 	}
-	s.UpdatedAt = time.Now().UTC()
+	now := time.Now().UTC()
+	s.FullSyncedAt = now
+	if incremental {
+		previous, err := load(root)
+		if err != nil {
+			return s, err
+		}
+		if !previous.Complete {
+			return s, ErrNoFullSnapshot
+		}
+		s.FullSyncedAt = previous.FullSyncedAt
+	}
+	if s.LatestAddedAt != nil {
+		latest := s.LatestAddedAt.UTC()
+		s.LatestAddedAt = &latest
+	}
+	s.UpdatedAt = now
 	raw, err := json.Marshal(s)
 	if err != nil || len(raw) > MaxBytes {
 		return s, errors.New("catalogue serialization failed")
