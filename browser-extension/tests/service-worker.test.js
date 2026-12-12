@@ -272,6 +272,7 @@ test("LTX sync checkpoints bind to the configured server and commits only public
   assert.deepEqual(JSON.parse(h.fetchCalls[0].options.body), {
     source: "https://ltxlib.dpdns.org",
     complete: true,
+    mode: "full",
     total: 1,
     confirmed: 1,
     pending: 0,
@@ -329,6 +330,125 @@ test("failed LTX uploads retain the checkpoint and messages cannot choose a dest
   );
 });
 
+test("LTX quick updates read the saved catalogue and keep a paused full-sync checkpoint", async () => {
+  const saved = {
+    source: "https://ltxlib.dpdns.org",
+    complete: true,
+    total: 1,
+    confirmed: 1,
+    pending: 0,
+    updated_at: "2026-12-11T00:00:00Z",
+    full_synced_at: "2026-12-01T00:00:00Z",
+    latest_added_at: "2026-12-10T23:28:35.398Z",
+    items: [{ code: "ABC-123", pending: false, extra: "dropped" }],
+  };
+  const h = createHarness({
+    connectionSettings: {
+      serverUrl: "http://127.0.0.1:17654",
+      apiToken: TEST_TOKEN,
+    },
+    responsePayload: saved,
+  });
+  const sender = { id: 3, url: "https://ltxlib.dpdns.org/" };
+  const send = (action, extra = {}) =>
+    h.send({ type: "JAVBOSS_LTX_CATALOG", action, ...extra }, sender);
+  const catalog = await send("catalog");
+  assert.equal(catalog.ok, true);
+  assert.deepEqual(plain(catalog.catalog.items), [
+    { code: "ABC-123", pending: false },
+  ]);
+  assert.equal(catalog.catalog.latest_added_at, saved.latest_added_at);
+  const status = await send("status");
+  assert.equal(status.catalog.items, undefined);
+  assert.equal(status.catalog.full_synced_at, saved.full_synced_at);
+  assert.equal(h.fetchCalls[0].options.method, "GET");
+  assert.equal(
+    h.fetchCalls[0].url,
+    "http://127.0.0.1:17654/extension/ltx/catalog",
+  );
+  assert.equal(
+    h.fetchCalls[0].options.headers.Authorization,
+    `Bearer ${TEST_TOKEN}`,
+  );
+  assert.equal(JSON.stringify(status).includes(TEST_TOKEN), false);
+
+  const checkpoint = { total: 9, confirmed: 9, pending: 0, page: 1, items: [] };
+  await send("checkpoint", { payload: checkpoint });
+  const payload = {
+    total: 2,
+    confirmed: 1,
+    pending: 1,
+    mode: "incremental",
+    latestAddedAt: "2026-12-11T23:28:35.398Z",
+    items: [
+      { code: "ABC-123", pending: false },
+      { code: "NEW-001", pending: true },
+    ],
+  };
+  saved.total = 2;
+  saved.updated_at = "2026-12-12T00:00:00Z";
+  const result = await send("commit", { payload });
+  assert.equal(result.ok, true);
+  assert.equal(result.fullSyncedAt, saved.full_synced_at);
+  assert.deepEqual(JSON.parse(h.fetchCalls[2].options.body), {
+    source: "https://ltxlib.dpdns.org",
+    complete: true,
+    mode: "incremental",
+    latest_added_at: "2026-12-11T23:28:35.398Z",
+    total: 2,
+    confirmed: 1,
+    pending: 1,
+    items: payload.items,
+  });
+  assert.deepEqual(plain((await send("load")).checkpoint), checkpoint);
+  const invalid = await send("commit", {
+    payload: { ...payload, latestAddedAt: "not a time" },
+  });
+  assert.equal(invalid.ok, false);
+  assert.equal(h.fetchCalls.length, 3);
+});
+
+test("LTX page waits run in the worker only for the LTX page", async () => {
+  const h = createHarness({ privateStorageFailure: true });
+  const started = Date.now();
+  const result = await h.send(
+    { type: "JAVBOSS_LTX_CATALOG", action: "sleep", ms: 60000 },
+    { id: 3, url: "https://ltxlib.dpdns.org/" },
+  );
+  assert.equal(result.ok, true);
+  assert.ok(Date.now() - started < 5500);
+  const blocked = await h.send(
+    { type: "JAVBOSS_LTX_CATALOG", action: "sleep", ms: 10 },
+    { id: 4, url: "https://evil.test/" },
+  );
+  assert.equal(blocked.ok, false);
+});
+
+test("LTX quick updates explain a missing full-sync baseline", async () => {
+  const h = createHarness({
+    connectionSettings: {
+      serverUrl: "http://127.0.0.1:17654",
+      apiToken: TEST_TOKEN,
+    },
+    responseStatus: 409,
+  });
+  const result = await h.send(
+    {
+      type: "JAVBOSS_LTX_CATALOG",
+      action: "commit",
+      payload: {
+        total: 1,
+        confirmed: 1,
+        pending: 0,
+        mode: "incremental",
+        items: [{ code: "ABC-123", pending: false }],
+      },
+    },
+    { id: 3, url: "https://ltxlib.dpdns.org/" },
+  );
+  assert.equal(result.ok, false);
+  assert.match(result.error, /完整同步/);
+});
 test("a clicked magnet link is submitted to the configured JavBoss server", async () => {
   const harness = createHarness({
     connectionSettings: {
