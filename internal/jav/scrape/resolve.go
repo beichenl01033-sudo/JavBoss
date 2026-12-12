@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -13,7 +14,8 @@ func ResolveJavByCodes(ctx context.Context, possibleCodes, uncensoredPossibleCod
 }
 
 // ResolveJavByCodes tries candidates in order, using each code's preferred providers,
-// then tries uncensoredPossibleCodes through Avsox. It returns the first hit without
+// then tries uncensoredPossibleCodes through Avsox, then retries possibleCodes on
+// backup sites (AvMoo, then JavDB without tags). It returns the first hit without
 // merging metadata. Empty results and ErrNotFound advance to the next lookup.
 // Other lookup errors are collected and returned only if no lookup succeeds;
 // ErrNotFound is returned when all lookups miss (including empty candidate lists).
@@ -49,6 +51,26 @@ func (c *MetadataClient) ResolveJavByCodes(ctx context.Context, possibleCodes, u
 			return info, err
 		}
 	}
+	// Backup sites run only after every primary lookup missed, so works the
+	// primary sites already cover keep their original metadata and request cost.
+	for _, code := range possibleCodes {
+		tried := providersForCode(code)
+		for _, provider := range fallbackProvidersForCode(code) {
+			if slices.Contains(tried, provider) {
+				continue
+			}
+			if _, err := c.providerFor(provider); err != nil {
+				continue
+			}
+			info, err := lookup(code, provider)
+			if err != nil {
+				return nil, err
+			}
+			if info != nil {
+				return withoutFallbackTags(info), nil
+			}
+		}
+	}
 	if len(failures) > 0 {
 		return nil, errors.Join(failures...)
 	}
@@ -69,4 +91,23 @@ func providersForCode(code string) []Provider {
 	default:
 		return []Provider{ProviderJavBus}
 	}
+}
+
+// fallbackProvidersForCode lists backup sites tried after all primary lookups miss.
+func fallbackProvidersForCode(code string) []Provider {
+	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(code)), "FC2-PPV-") {
+		return nil
+	}
+	return []Provider{ProviderAvmoo, ProviderJavDB}
+}
+
+// withoutFallbackTags drops JavDB tags, whose vocabulary differs from the
+// JavBus/AvMoo genre system and would split the automatic tag filters.
+func withoutFallbackTags(info *JavInfo) *JavInfo {
+	if info == nil || info.Provider != ProviderJavDB || len(info.Tags) == 0 {
+		return info
+	}
+	copied := *info
+	copied.Tags = nil
+	return &copied
 }
