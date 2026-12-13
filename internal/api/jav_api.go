@@ -2,12 +2,15 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,6 +45,23 @@ type javFilterQuery struct {
 	FavoriteGroupID   int64
 	FavoriteRatingMin *float64
 	FavoriteRatingMax *float64
+}
+
+func (q javFilterQuery) filters() dbpkg.JavSearchFilters {
+	return dbpkg.JavSearchFilters{
+		Ltx:               q.Ltx,
+		HighlightOnly:     q.HighlightOnly,
+		HighlightExclude:  q.HighlightExclude,
+		Subdirectory:      q.Subdirectory,
+		StudioID:          q.StudioID,
+		SeriesID:          q.SeriesID,
+		SoloOnly:          q.SoloOnly,
+		ActorCounts:       q.ActorCounts,
+		MovieType:         q.MovieType,
+		FavoriteGroupID:   q.FavoriteGroupID,
+		FavoriteRatingMin: q.FavoriteRatingMin,
+		FavoriteRatingMax: q.FavoriteRatingMax,
+	}
 }
 
 func parseJavFilterQuery(c *gin.Context) (javFilterQuery, bool) {
@@ -166,20 +186,7 @@ func searchJav(c *gin.Context) {
 		return
 	}
 
-	items, total, err := dbpkg.Default().SearchJavWithPrefixFilters(c.Request.Context(), filterQuery.IdolIDs, filterQuery.TagIDs, filterQuery.Search, filterQuery.Prefix, sort, limit, offset, seed, directoryIDs, dbpkg.JavSearchFilters{
-		Ltx:               filterQuery.Ltx,
-		HighlightOnly:     filterQuery.HighlightOnly,
-		HighlightExclude:  filterQuery.HighlightExclude,
-		Subdirectory:      filterQuery.Subdirectory,
-		StudioID:          filterQuery.StudioID,
-		SeriesID:          filterQuery.SeriesID,
-		SoloOnly:          filterQuery.SoloOnly,
-		ActorCounts:       filterQuery.ActorCounts,
-		MovieType:         filterQuery.MovieType,
-		FavoriteGroupID:   filterQuery.FavoriteGroupID,
-		FavoriteRatingMin: filterQuery.FavoriteRatingMin,
-		FavoriteRatingMax: filterQuery.FavoriteRatingMax,
-	})
+	items, total, err := dbpkg.Default().SearchJavWithPrefixFilters(c.Request.Context(), filterQuery.IdolIDs, filterQuery.TagIDs, filterQuery.Search, filterQuery.Prefix, sort, limit, offset, seed, directoryIDs, filterQuery.filters())
 	if err != nil {
 		logging.Error("SearchJav: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "搜索 JAV 作品失败", "Failed to search JAV items")
@@ -210,20 +217,7 @@ func listJavFilterOptions(c *gin.Context) {
 		filterQuery.Search,
 		filterQuery.Prefix,
 		directoryIDs,
-		dbpkg.JavSearchFilters{
-			Ltx:               filterQuery.Ltx,
-			HighlightOnly:     filterQuery.HighlightOnly,
-			HighlightExclude:  filterQuery.HighlightExclude,
-			Subdirectory:      filterQuery.Subdirectory,
-			StudioID:          filterQuery.StudioID,
-			SeriesID:          filterQuery.SeriesID,
-			SoloOnly:          filterQuery.SoloOnly,
-			ActorCounts:       filterQuery.ActorCounts,
-			MovieType:         filterQuery.MovieType,
-			FavoriteGroupID:   filterQuery.FavoriteGroupID,
-			FavoriteRatingMin: filterQuery.FavoriteRatingMin,
-			FavoriteRatingMax: filterQuery.FavoriteRatingMax,
-		},
+		filterQuery.filters(),
 		dbpkg.JavFilterOptionSearches{
 			Prefix: strings.TrimSpace(c.Query("prefix_search")),
 			Idol:   strings.TrimSpace(c.Query("idol_search")),
@@ -322,6 +316,7 @@ func getJavItem(c *gin.Context) {
 	c.JSON(http.StatusOK, item)
 }
 
+// POST /jav/items/:id/sample-images?refresh=1 shuffles providers and looks for a different image list.
 func resolveJavSampleImages(c *gin.Context) {
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Param("id")), 10, 64)
 	if err != nil || id <= 0 {
@@ -336,39 +331,55 @@ func resolveJavSampleImages(c *gin.Context) {
 			return
 		}
 		logging.Error("get JAV sample images item id=%d: %v", id, err)
-		respondLocalizedError(c, http.StatusInternalServerError, "加载样品图失败", "Failed to load sample images")
+		respondLocalizedError(c, http.StatusInternalServerError, "加载剧照失败", "Failed to load stills")
 		return
 	}
-	if len(item.SampleImages) > 0 && !item.SampleImages.IsNotFound() {
+	refresh := queryBool(c, "refresh", false)
+	if !refresh && len(item.SampleImages) > 0 && !item.SampleImages.IsNotFound() {
 		c.JSON(http.StatusOK, gin.H{"sample_images": item.SampleImages})
 		return
 	}
 
+	lookup := scrape.LookupJavByCode
+	if item.ReleaseUnix > 0 {
+		lookup = func(ctx context.Context, code string, provider scrape.Provider) (*scrape.JavInfo, error) {
+			return scrape.LookupJavByCodeAndDate(ctx, code, provider, item.ReleaseUnix)
+		}
+	}
 	images, lookupErr := lookupJavSampleImagesByProvider(
 		c.Request.Context(),
-		item.Code,
-		scrape.LookupJavByCode,
+		item,
+		refresh,
+		lookup,
 		validateJavSampleImageDetailURL,
 	)
 	if len(images) == 0 {
 		if lookupErr != nil {
 			logging.Error("lookup JAV sample images code=%s: %v", item.Code, lookupErr)
-			respondLocalizedError(c, http.StatusBadGateway, "样品图来源暂时不可用，请稍后重试", "Sample image providers are temporarily unavailable; try again later")
+			respondLocalizedError(c, http.StatusBadGateway, "剧照来源暂时不可用，请稍后重试", "Still image providers are temporarily unavailable; try again later")
+			return
+		}
+		if refresh {
+			if len(item.SampleImages) > 0 && !item.SampleImages.IsNotFound() {
+				respondLocalizedError(c, http.StatusNotFound, "未找到其他可用的剧照", "No alternative stills found")
+				return
+			}
+			respondLocalizedError(c, http.StatusNotFound, "未找到可用的剧照", "No stills found")
 			return
 		}
 		if err := dbpkg.Default().MarkJavSampleImagesNotFound(c.Request.Context(), item.ID); err != nil {
 			logging.Error("mark JAV sample images not found id=%d code=%s: %v", item.ID, item.Code, err)
-			respondLocalizedError(c, http.StatusInternalServerError, "保存样品图查询状态失败", "Failed to save sample image lookup state")
+			respondLocalizedError(c, http.StatusInternalServerError, "保存剧照查询状态失败", "Failed to save still image lookup state")
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"sample_images": models.NewJavSampleImagesNotFound()})
 		return
 	}
 
-	stored, err := dbpkg.Default().SetJavSampleImagesIfEmpty(c.Request.Context(), item.ID, images)
+	stored, err := dbpkg.Default().SaveJavSampleImages(c.Request.Context(), item.ID, images, refresh)
 	if err != nil {
 		logging.Error("save JAV sample images id=%d code=%s: %v", item.ID, item.Code, err)
-		respondLocalizedError(c, http.StatusInternalServerError, "保存样品图失败", "Failed to save sample images")
+		respondLocalizedError(c, http.StatusInternalServerError, "保存剧照失败", "Failed to save stills")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"sample_images": stored})
@@ -377,22 +388,31 @@ func resolveJavSampleImages(c *gin.Context) {
 type javSampleImageLookupFunc func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error)
 type javSampleImageURLValidator func(context.Context, string) (bool, error)
 
-func isFC2Code(code string) bool {
-	return strings.HasPrefix(strings.ToUpper(strings.TrimSpace(code)), "FC2-PPV-")
-}
-
 func lookupJavSampleImagesByProvider(
 	ctx context.Context,
-	code string,
+	item *models.Jav,
+	refresh bool,
 	lookup javSampleImageLookupFunc,
 	validateURL javSampleImageURLValidator,
 ) (models.JavSampleImages, error) {
-	if strings.TrimSpace(code) == "" || lookup == nil || isFC2Code(code) {
+	code := item.Code
+	if strings.TrimSpace(code) == "" || lookup == nil {
 		return models.JavSampleImages{}, nil
 	}
 
 	var lookupErrors []error
 	providers := []scrape.Provider{scrape.ProviderJavMenu, scrape.ProviderJavBus}
+	if fc2, ok := util.NormalizeFC2Code(code); ok {
+		code = fc2
+		providers = []scrape.Provider{scrape.ProviderJPHoo}
+	} else if item.IsUncensored != nil && *item.IsUncensored {
+		providers = []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavMenu}
+	}
+	if refresh {
+		rand.Shuffle(len(providers), func(i, j int) {
+			providers[i], providers[j] = providers[j], providers[i]
+		})
+	}
 	for _, provider := range providers {
 		info, err := lookup(ctx, code, provider)
 		if err != nil {
@@ -402,7 +422,8 @@ func lookupJavSampleImagesByProvider(
 			continue
 		}
 		images := javSampleImagesToModel(info)
-		if len(images) == 0 {
+		// A shuffle can still put the current source first.
+		if len(images) == 0 || (refresh && slices.Equal(images, item.SampleImages)) {
 			continue
 		}
 
@@ -532,20 +553,7 @@ func listJavTagFilterOptions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	tags, err := dbpkg.Default().ListJavTagFilterOptions(c.Request.Context(), query.IdolIDs, query.TagIDs, query.Search, query.Prefix, directoryIDs, dbpkg.JavSearchFilters{
-		Ltx:               query.Ltx,
-		HighlightOnly:     query.HighlightOnly,
-		HighlightExclude:  query.HighlightExclude,
-		Subdirectory:      query.Subdirectory,
-		StudioID:          query.StudioID,
-		SeriesID:          query.SeriesID,
-		SoloOnly:          query.SoloOnly,
-		ActorCounts:       query.ActorCounts,
-		MovieType:         query.MovieType,
-		FavoriteGroupID:   query.FavoriteGroupID,
-		FavoriteRatingMin: query.FavoriteRatingMin,
-		FavoriteRatingMax: query.FavoriteRatingMax,
-	}, seed, queryInt(c, "limit", 100))
+	tags, err := dbpkg.Default().ListJavTagFilterOptions(c.Request.Context(), query.IdolIDs, query.TagIDs, query.Search, query.Prefix, directoryIDs, query.filters(), seed, queryInt(c, "limit", 100))
 	if err != nil {
 		logging.Error("list JAV tag filter options: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "加载 JAV 标签失败", "Failed to load JAV tags")
@@ -696,20 +704,28 @@ func assignJavTagsCategory(c *gin.Context) {
 }
 
 type javItemUpdateRequest struct {
-	Title             *string  `json:"title"`
-	ZhTitle           *string  `json:"zh_title"`
-	CoverURL          *string  `json:"cover_url"`
-	TagIDs            *[]int64 `json:"tag_ids"`
-	IdolIDs           *[]int64 `json:"idol_ids"`
-	ScrapedTagIDs     *[]int64 `json:"scraped_tag_ids"`
-	StudioID          *int64   `json:"studio_id"`
-	SeriesID          *int64   `json:"series_id"`
-	ReleaseDate       *string  `json:"release_date"`
-	DurationMin       *int     `json:"duration_min"`
-	FavoriteRating    *float64 `json:"favorite_rating"`
-	CoverCropPosition *float64 `json:"cover_crop_position"`
+	StudioName        string          `json:"studio_name"`
+	SeriesName        string          `json:"series_name"`
+	IdolNames         []string        `json:"idol_names"`
+	ScrapedTagNames   []string        `json:"scraped_tag_names"`
+	UserTagNames      []string        `json:"tag_names"`
+	IsUncensored      json.RawMessage `json:"is_uncensored"`
+	Title             *string         `json:"title"`
+	ZhTitle           *string         `json:"zh_title"`
+	CoverURL          *string         `json:"cover_url"`
+	TagIDs            *[]int64        `json:"tag_ids"`
+	IdolIDs           *[]int64        `json:"idol_ids"`
+	ScrapedTagIDs     *[]int64        `json:"scraped_tag_ids"`
+	StudioID          *int64          `json:"studio_id"`
+	SeriesID          *int64          `json:"series_id"`
+	ReleaseDate       *string         `json:"release_date"`
+	DurationMin       *int            `json:"duration_min"`
+	FavoriteRating    *float64        `json:"favorite_rating"`
+	CoverCropPosition *float64        `json:"cover_crop_position"`
 }
 
+// PUT accepts the same optional filter parameters as GET /jav. When supplied,
+// matches_filter reports membership after saving, independent of pagination.
 func updateJavItem(c *gin.Context) {
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Param("id")), 10, 64)
 	if err != nil || id <= 0 {
@@ -717,10 +733,27 @@ func updateJavItem(c *gin.Context) {
 		return
 	}
 
+	filterQuery, ok := parseJavFilterQuery(c)
+	if !ok {
+		return
+	}
+	directoryIDs, ok := queryDirectoryIDs(c)
+	if !ok {
+		return
+	}
 	var req javItemUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondLocalizedError(c, http.StatusBadRequest, "修改 JAV 信息请求无效", "Invalid JAV item update request")
 		return
+	}
+
+	// An omitted type keeps the current value. Explicit null resets it to unknown.
+	var isUncensored *bool
+	if req.IsUncensored != nil {
+		if err := json.Unmarshal(req.IsUncensored, &isUncensored); err != nil {
+			respondLocalizedError(c, http.StatusBadRequest, "影片类型无效", "Invalid movie type")
+			return
+		}
 	}
 
 	var releaseUnix *int64
@@ -757,6 +790,13 @@ func updateJavItem(c *gin.Context) {
 	}
 
 	updated, err := dbpkg.Default().UpdateJav(c.Request.Context(), id, dbpkg.JavUpdateInput{
+		StudioName:        req.StudioName,
+		SeriesName:        req.SeriesName,
+		IdolNames:         req.IdolNames,
+		ScrapedTagNames:   req.ScrapedTagNames,
+		UserTagNames:      req.UserTagNames,
+		IsUncensored:      isUncensored,
+		ClearMovieType:    req.IsUncensored != nil && isUncensored == nil,
 		Title:             req.Title,
 		ZhTitle:           req.ZhTitle,
 		StudioID:          req.StudioID,
@@ -773,6 +813,18 @@ func updateJavItem(c *gin.Context) {
 		logging.Error("update jav item error: %v", err)
 		respondLocalizedError(c, http.StatusBadRequest, "保存 JAV 作品信息失败", "Failed to save JAV item information")
 		return
+	}
+	if c.Request.URL.RawQuery != "" {
+		matches, err := dbpkg.Default().JavMatchesFilter(c.Request.Context(), id, filterQuery.IdolIDs, filterQuery.TagIDs, filterQuery.Search, filterQuery.Prefix, directoryIDs, filterQuery.filters())
+		if err == nil {
+			c.JSON(http.StatusOK, struct {
+				*models.Jav
+				MatchesFilter bool `json:"matches_filter"`
+			}{updated, matches})
+			return
+		}
+		// The edit already committed. Let the client recheck the full list.
+		logging.Error("check saved jav filter id=%d: %v", id, err)
 	}
 	c.JSON(http.StatusOK, updated)
 }

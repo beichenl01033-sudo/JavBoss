@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	idolAvatarRetryDelay = time.Hour
-	idolAvatarMissDelay  = 24 * time.Hour
-	idolAvatarWorkers    = 2
+	idolAvatarRetryDelay   = time.Hour
+	idolAvatarRecheckDelay = 24 * time.Hour
+	idolAvatarWorkers      = 2
 )
 
 type idolAvatarJob struct {
@@ -31,7 +31,9 @@ type idolAvatarJob struct {
 
 // StartIdolAvatarEnrichment downloads missing portraits independently of profile
 // enrichment into the avatars directory beside the configured database.
-// Retries are in memory; restarting the server permits another try.
+// It also prepares thumbnails for existing portraits without downloading again.
+// Successful checks and index misses are remembered for a day in memory.
+// New idols are eligible immediately, and a restart clears all delays.
 func StartIdolAvatarEnrichment(ctx context.Context, interval time.Duration) {
 	cfg := common.CurrentConfig()
 	if cfg == nil || cfg.DatabasePath == "" {
@@ -59,9 +61,6 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if job.now().Before(job.sourceRetryAt) {
-		return nil
-	}
 	idols, err := db.Default().ListIdolAvatarCandidates(ctx)
 	if err != nil {
 		return err
@@ -69,12 +68,25 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 	pending := make([]db.JavIdolAvatarCandidate, 0, len(idols))
 	live := make(map[int64]bool, len(idols))
 	for _, idol := range idols {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		live[idol.ID] = true
 		if job.now().Before(job.retryAt[idol.ID]) {
 			continue
 		}
-		if _, ok := findIdolAvatarPath(job.dir, idol.ID); ok {
-			delete(job.retryAt, idol.ID)
+		if path, ok := FindIdolAvatarPath(job.dir, idol.ID); ok {
+			// Warm legacy portraits as well as retrying failed thumbnail writes.
+			// The shared generator bounds decoding across background and HTTP work.
+			if _, err := IdolAvatarThumbnail(ctx, path); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				job.retryAt[idol.ID] = job.now().Add(idolAvatarRetryDelay)
+				logging.Error("prepare idol avatar thumbnail failed idol=%d err=%v", idol.ID, err)
+				continue
+			}
+			job.retryAt[idol.ID] = job.now().Add(idolAvatarRecheckDelay)
 			continue
 		}
 		pending = append(pending, idol)
@@ -84,7 +96,7 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 			delete(job.retryAt, id)
 		}
 	}
-	if len(pending) == 0 {
+	if len(pending) == 0 || job.now().Before(job.sourceRetryAt) {
 		return nil
 	}
 	index, err := job.loadIndex(ctx)
@@ -110,7 +122,7 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 				idol := pending[i]
 				imageURLs, ok := index.Lookup(idol.Names...)
 				if !ok {
-					retries[i] = job.now().Add(idolAvatarMissDelay)
+					retries[i] = job.now().Add(idolAvatarRecheckDelay)
 					continue
 				}
 				taskCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -123,6 +135,7 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 					retries[i] = job.now().Add(idolAvatarRetryDelay)
 					logging.Error("download idol avatar failed idol=%d err=%v", idol.ID, err)
 				} else {
+					retries[i] = job.now().Add(idolAvatarRecheckDelay)
 					logging.Info("idol avatar saved idol=%d name=%q", idol.ID, idol.Names[0])
 				}
 			}

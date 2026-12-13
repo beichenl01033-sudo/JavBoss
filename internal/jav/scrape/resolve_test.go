@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"javboss/internal/util"
 )
 
 func TestResolveJavByCodes(t *testing.T) {
@@ -20,9 +22,13 @@ func TestResolveJavByCodes(t *testing.T) {
 	second := attempt{ProviderJavBus, "GANA-001"}
 	third := attempt{ProviderJavBus, "STARS-001"}
 	fourth := attempt{ProviderAvmoo, "STARS-001"}
-	fallback := attempt{ProviderAvsox, "123456_001"}
-	last := attempt{ProviderAvsox, "123456_002"}
-	all := []attempt{first, second, third, fourth, fallback, last}
+	fifth := attempt{ProviderJavBus, "123456_001"}
+	sixth := attempt{ProviderAvsox, "123456_001"}
+	seventh := attempt{ProviderJavBus, "123456_002"}
+	eighth := attempt{ProviderAvsox, "123456_002"}
+	fc2 := attempt{ProviderAvsox, "FC2-PPV-1234567"}
+	fc2Fallback := attempt{ProviderJPHoo, fc2.code}
+	all := []attempt{first, second, third, fourth, fifth, sixth, seventh, eighth, fc2, fc2Fallback}
 	backupAvmoo := attempt{ProviderAvmoo, "GANA-001"}
 	backupJavDB := attempt{ProviderJavDB, "STARS-001"}
 	// STARS already tried AvMoo as a primary site, so the backup pass skips it.
@@ -37,25 +43,24 @@ func TestResolveJavByCodes(t *testing.T) {
 	}{
 		{name: "first hit stops all lookups", hit: first, wantCalls: all[:1]},
 		{name: "provider fallback", hit: second, wantCalls: all[:2]},
-		{name: "candidate order before avsox", hit: fourth, wantCalls: all[:4]},
-		{name: "avsox uses separate candidates", hit: last, wantCalls: all},
-		{name: "backup sites after primary and avsox", hit: backupAvmoo, wantCalls: exhausted[:len(all)+1]},
+		{name: "censored candidates first", hit: fourth, wantCalls: all[:4]},
+		{name: "uncensored candidates try javbus before avsox", hit: sixth, wantCalls: all[:6]},
+		{name: "uncensored hit skips fc2", hit: eighth, wantCalls: all[:8]},
+		{name: "fc2 follows all censored and uncensored misses", hit: fc2, wantCalls: all[:9]},
+		{name: "backup sites follow fc2", hit: backupAvmoo, wantCalls: exhausted[:len(all)+1]},
 		{name: "javdb is the last resort", hit: backupJavDB, wantCalls: exhausted},
+		{name: "fc2 hit supersedes earlier failures", hit: fc2Fallback, errors: map[attempt]error{first: requestErr, sixth: secondErr}, wantCalls: all},
 		{name: "request failure falls back", hit: second, errors: map[attempt]error{first: requestErr}, wantCalls: all[:2]},
 		{name: "empty result falls back", empty: first, hit: second, wantCalls: all[:2]},
 		{name: "all not found", wantCalls: exhausted, wantErrors: []error{ErrNotFound}},
-		{name: "request failures retained", errors: map[attempt]error{first: requestErr, fallback: secondErr}, wantCalls: exhausted, wantErrors: []error{requestErr, secondErr}},
+		{name: "request failures retained", errors: map[attempt]error{first: requestErr, sixth: secondErr}, wantCalls: exhausted, wantErrors: []error{requestErr, secondErr}},
 		{name: "provider timeout falls back", errors: map[attempt]error{first: context.DeadlineExceeded}, hit: second, wantCalls: all[:2]},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []attempt
 			providers := make(map[Provider]any)
-			providers[ProviderJPHoo] = movieLookupFunc(func(context.Context, string) (*JavInfo, error) {
-				t.Fatal("jphoo must remain opt-in, outside automatic resolution")
-				return nil, ErrNotFound
-			})
 			want := &JavInfo{Code: tc.hit.code, Provider: tc.hit.provider, Title: "matched"}
-			for _, provider := range []Provider{ProviderJavMenu, ProviderJavBus, ProviderAvmoo, ProviderAvsox, ProviderJavDB} {
+			for _, provider := range []Provider{ProviderJavMenu, ProviderJavBus, ProviderAvmoo, ProviderAvsox, ProviderJPHoo, ProviderJavDB} {
 				providers[provider] = movieLookupFunc(func(ctx context.Context, code string) (*JavInfo, error) {
 					call := attempt{provider, code}
 					calls = append(calls, call)
@@ -72,7 +77,11 @@ func TestResolveJavByCodes(t *testing.T) {
 				})
 			}
 			client := NewMetadataClient(providers, nil)
-			info, err := client.ResolveJavByCodes(context.Background(), []string{"GANA-001", "STARS-001"}, []string{"123456_001", "123456_002"})
+			info, err := client.ResolveJavByCodes(t.Context(), util.JavCodeCandidates{
+				Censored:   []string{"GANA-001", "STARS-001"},
+				Uncensored: []string{"123456_001", "123456_002"},
+				FC2:        []string{fc2.code},
+			})
 			if !reflect.DeepEqual(calls, tc.wantCalls) {
 				t.Fatalf("calls = %v, want %v", calls, tc.wantCalls)
 			}
@@ -97,25 +106,98 @@ func TestResolveJavByCodes(t *testing.T) {
 	}
 }
 
+func TestResolveJavByCodesOverlappingCandidates(t *testing.T) {
+	uncensored, censored := true, false
+	for _, tc := range []struct {
+		name          string
+		first, second []string
+		busHits       map[string]*bool
+		wantCode      string
+		wantCalls     []string
+	}{
+		{
+			name:  "later censored hit wins",
+			first: []string{"ABC-123", "DEF-456"}, second: []string{"ABC-123"},
+			busHits:  map[string]*bool{"ABC-123": &uncensored, "DEF-456": &censored},
+			wantCode: "DEF-456", wantCalls: []string{"javbus ABC-123", "javbus DEF-456"},
+		},
+		{
+			name:  "uncensored candidates are queried again in their own order",
+			first: []string{"ABC-123", "DEF-456"}, second: []string{"DEF-456", "ABC-123"},
+			busHits:  map[string]*bool{"ABC-123": &uncensored, "DEF-456": &uncensored},
+			wantCode: "DEF-456", wantCalls: []string{"javbus ABC-123", "javbus DEF-456", "javbus DEF-456"},
+		},
+		{
+			name:  "keep original digits for uncensored lookup",
+			first: []string{"HEYZO-945"}, second: []string{"HEYZO-0945"},
+			busHits:  map[string]*bool{"HEYZO-945": &uncensored, "HEYZO-0945": &uncensored},
+			wantCode: "HEYZO-0945", wantCalls: []string{"javbus HEYZO-945", "javbus HEYZO-0945"},
+		},
+		{
+			name:  "uncensored group retries javbus before avsox",
+			first: []string{"IPX-633"}, second: []string{"IPX-633"},
+			wantCode: "IPX-633", wantCalls: []string{"javbus IPX-633", "javbus IPX-633", "avsox IPX-633"},
+		},
+		{
+			name:  "avmoo miss does not skip javbus for the same code",
+			first: []string{"AP-123"}, second: []string{"AP-123"},
+			busHits:  map[string]*bool{"AP-123": &uncensored},
+			wantCode: "AP-123", wantCalls: []string{"avmoo AP-123", "javbus AP-123"},
+		},
+		{
+			name:  "uncensored rule can find a censored work",
+			first: []string{"YOGU-031"}, second: []string{"YOGU-31"},
+			busHits:  map[string]*bool{"YOGU-31": &censored},
+			wantCode: "YOGU-31", wantCalls: []string{"javbus YOGU-031", "javbus YOGU-31"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			client := NewMetadataClient(map[Provider]any{
+				ProviderAvmoo: movieLookupFunc(func(_ context.Context, code string) (*JavInfo, error) {
+					calls = append(calls, "avmoo "+code)
+					return nil, ErrNotFound
+				}),
+				ProviderJavBus: movieLookupFunc(func(_ context.Context, code string) (*JavInfo, error) {
+					calls = append(calls, "javbus "+code)
+					flag, ok := tc.busHits[code]
+					if !ok {
+						return nil, ErrNotFound
+					}
+					return &JavInfo{Code: code, IsUncensored: flag}, nil
+				}),
+				ProviderAvsox: movieLookupFunc(func(_ context.Context, code string) (*JavInfo, error) {
+					calls = append(calls, "avsox "+code)
+					return &JavInfo{Code: code, IsUncensored: &uncensored}, nil
+				}),
+			}, nil)
+			info, err := client.ResolveJavByCodes(t.Context(), util.JavCodeCandidates{Censored: tc.first, Uncensored: tc.second})
+			if err != nil || info == nil || info.Code != tc.wantCode || !reflect.DeepEqual(calls, tc.wantCalls) {
+				t.Fatalf("info=%+v err=%v calls=%v, want %s via %v", info, err, calls, tc.wantCode, tc.wantCalls)
+			}
+		})
+	}
+}
+
 func TestResolveJavByCodesEmptyCandidates(t *testing.T) {
 	client := NewMetadataClient(map[Provider]any{}, nil)
-	info, err := client.ResolveJavByCodes(context.Background(), nil, nil)
+	info, err := client.ResolveJavByCodes(t.Context(), util.JavCodeCandidates{})
 	if info != nil || !errors.Is(err, ErrNotFound) {
 		t.Fatalf("result = %+v, %v; want not found", info, err)
 	}
 }
 
 func TestResolveJavByCodesUncensoredCandidatesOnly(t *testing.T) {
-	want := &JavInfo{Code: "123456_001", Provider: ProviderAvsox}
+	want := &JavInfo{Code: "123456_001", Provider: ProviderJavBus}
 	client := NewMetadataClient(map[Provider]any{
-		ProviderAvsox: movieLookupFunc(func(_ context.Context, code string) (*JavInfo, error) {
+		ProviderJavBus: movieLookupFunc(func(_ context.Context, code string) (*JavInfo, error) {
 			if code != want.Code {
 				t.Fatalf("code = %q, want %q", code, want.Code)
 			}
 			return want, nil
 		}),
 	}, nil)
-	info, err := client.ResolveJavByCodes(context.Background(), nil, []string{want.Code})
+	info, err := client.ResolveJavByCodes(t.Context(), util.JavCodeCandidates{Uncensored: []string{want.Code}})
 	if err != nil || info != want {
 		t.Fatalf("result = %+v, %v; want uncensored metadata", info, err)
 	}
@@ -163,7 +245,7 @@ func TestResolveJavByCodesCancellation(t *testing.T) {
 					return nil, nil
 				}),
 			}, nil)
-			info, err := client.ResolveJavByCodes(ctx, []string{"GANA-001"}, nil)
+			info, err := client.ResolveJavByCodes(ctx, util.JavCodeCandidates{Censored: []string{"GANA-001"}})
 			if info != nil || !errors.Is(err, wantErr) {
 				t.Fatalf("result = %+v, %v; want %v", info, err, wantErr)
 			}
@@ -180,10 +262,23 @@ func TestResolveJavByCodesCancellation(t *testing.T) {
 
 func TestProvidersForCode(t *testing.T) {
 	tests := []struct {
-		name string
-		code string
-		want []Provider
+		name  string
+		code  string
+		group codeGroup
+		want  []Provider
 	}{
+		{
+			name:  "fc2 tries avsox before jphoo",
+			group: fc2Group,
+			code:  "FC2-PPV-123",
+			want:  []Provider{ProviderAvsox, ProviderJPHoo},
+		},
+		{
+			name:  "uncensored ignores censored prefix rules",
+			group: uncensoredGroup,
+			code:  "AP-001",
+			want:  []Provider{ProviderJavBus, ProviderAvsox},
+		},
 		{
 			name: "gana uses javmenu then javbus",
 			code: "gana-1234",
@@ -207,25 +302,28 @@ func TestProvidersForCode(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := providersForCode(tt.code)
+			got := providersForCode(tt.code, tt.group)
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("providersForCode(%q) = %#v, want %#v", tt.code, got, tt.want)
+				t.Fatalf("providersForCode(%q, %d) = %#v, want %#v", tt.code, tt.group, got, tt.want)
 			}
 		})
 	}
 }
 
 func TestResolveJavByCodesBackupSites(t *testing.T) {
+	uncensored := true
 	for _, tc := range []struct {
-		name      string
-		hit       Provider
-		tags      []string
-		wantCalls []string
-		wantTags  []string
+		name            string
+		hit             Provider
+		avmooUncensored bool
+		tags            []string
+		wantCalls       []string
+		wantTags        []string
 	}{
 		{name: "javbus hit skips backups", hit: ProviderJavBus, tags: []string{"巨乳"}, wantCalls: []string{"javbus"}, wantTags: []string{"巨乳"}},
 		{name: "avmoo keeps tags", hit: ProviderAvmoo, tags: []string{"巨乳"}, wantCalls: []string{"javbus", "avmoo"}, wantTags: []string{"巨乳"}},
 		{name: "javdb drops tags", hit: ProviderJavDB, tags: []string{"單體作品"}, wantCalls: []string{"javbus", "avmoo", "javdb"}},
+		{name: "uncensored backup result is skipped for censored code", hit: ProviderJavDB, avmooUncensored: true, wantCalls: []string{"javbus", "avmoo", "javdb"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []string
@@ -237,13 +335,16 @@ func TestResolveJavByCodesBackupSites(t *testing.T) {
 					if code != "EBWH-395" {
 						t.Fatalf("code = %q", code)
 					}
+					if provider == ProviderAvmoo && tc.avmooUncensored {
+						return &JavInfo{Code: code, Provider: provider, IsUncensored: &uncensored}, nil
+					}
 					if provider == tc.hit {
 						return original, nil
 					}
 					return nil, ErrNotFound
 				})
 			}
-			info, err := NewMetadataClient(providers, nil).ResolveJavByCodes(context.Background(), []string{"EBWH-395"}, nil)
+			info, err := NewMetadataClient(providers, nil).ResolveJavByCodes(t.Context(), util.JavCodeCandidates{Censored: []string{"EBWH-395"}})
 			if err != nil || info == nil {
 				t.Fatalf("result = %+v, %v", info, err)
 			}
@@ -267,7 +368,7 @@ func TestResolveJavByCodesSkipsUnavailableBackupSites(t *testing.T) {
 	client := NewMetadataClient(map[Provider]any{
 		ProviderJavBus: movieLookupFunc(func(context.Context, string) (*JavInfo, error) { return nil, ErrNotFound }),
 	}, nil)
-	info, err := client.ResolveJavByCodes(context.Background(), []string{"EBWH-395"}, nil)
+	info, err := client.ResolveJavByCodes(t.Context(), util.JavCodeCandidates{Censored: []string{"EBWH-395"}})
 	if info != nil || !errors.Is(err, ErrNotFound) {
 		t.Fatalf("result = %+v, %v; want not found", info, err)
 	}
@@ -277,10 +378,14 @@ func TestResolveJavByCodesSkipsUnavailableBackupSites(t *testing.T) {
 }
 
 func TestFallbackProvidersForCode(t *testing.T) {
-	if got := fallbackProvidersForCode(" fc2-ppv-123456 "); got != nil {
-		t.Fatalf("fc2 fallback = %v, want none", got)
-	}
-	if got, want := fallbackProvidersForCode("EBWH-395"), []Provider{ProviderAvmoo, ProviderJavDB}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("fallback = %v, want %v", got, want)
+	for code, want := range map[string][]Provider{
+		"EBWH-395":  {ProviderAvmoo, ProviderJavDB},
+		"GANA-001":  {ProviderAvmoo, ProviderJavDB},
+		"STARS-001": {ProviderJavDB},
+		"AP-001":    {ProviderJavDB},
+	} {
+		if got := fallbackProvidersForCode(code); !reflect.DeepEqual(got, want) {
+			t.Fatalf("fallbackProvidersForCode(%q) = %v, want %v", code, got, want)
+		}
 	}
 }

@@ -6,69 +6,72 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"javboss/internal/util"
+)
+
+type codeGroup uint8
+
+const (
+	censoredGroup codeGroup = iota
+	uncensoredGroup
+	fc2Group
 )
 
 // ResolveJavByCodes queries the default client using the automatic provider strategy.
-func ResolveJavByCodes(ctx context.Context, possibleCodes, uncensoredPossibleCodes []string) (*JavInfo, error) {
-	return defaultMetadataClient.ResolveJavByCodes(ctx, possibleCodes, uncensoredPossibleCodes)
+func ResolveJavByCodes(ctx context.Context, candidates util.JavCodeCandidates) (*JavInfo, error) {
+	return defaultMetadataClient.ResolveJavByCodes(ctx, candidates)
 }
 
-// ResolveJavByCodes tries candidates in order, using each code's preferred providers,
-// then tries uncensoredPossibleCodes through Avsox, then retries possibleCodes on
-// backup sites (AvMoo, then JavDB without tags). It returns the first hit without
-// merging metadata. Empty results and ErrNotFound advance to the next lookup.
-// Other lookup errors are collected and returned only if no lookup succeeds;
-// ErrNotFound is returned when all lookups miss (including empty candidate lists).
-// Cancellation or expiration of ctx stops resolution immediately.
-func (c *MetadataClient) ResolveJavByCodes(ctx context.Context, possibleCodes, uncensoredPossibleCodes []string) (*JavInfo, error) {
+// ResolveJavByCodes tries censored, uncensored and FC2 candidates in order,
+// then retries censored candidates on backup sites (AvMoo, then JavDB without
+// tags). Lookup failures are returned only if no candidate matches.
+func (c *MetadataClient) ResolveJavByCodes(ctx context.Context, candidates util.JavCodeCandidates) (*JavInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	var failures []error
-	lookup := func(code string, provider Provider) (*JavInfo, error) {
-		info, err := c.LookupJavByCode(ctx, code, provider)
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
-		}
-		if err != nil {
-			if !errors.Is(err, ErrNotFound) {
-				failures = append(failures, fmt.Errorf("resolve jav provider=%s code=%s: %w", provider, code, err))
+	lookup := func(code string, group codeGroup, providers []Provider) (*JavInfo, error) {
+		for _, provider := range providers {
+			info, err := c.LookupJavByCode(ctx, code, provider)
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, ctxErr
 			}
-			return nil, nil
+			if err != nil {
+				if !errors.Is(err, ErrNotFound) {
+					failures = append(failures, fmt.Errorf("resolve jav provider=%s code=%s: %w", provider, code, err))
+				}
+				continue
+			}
+			if info == nil || (group == censoredGroup && info.IsUncensored != nil && *info.IsUncensored) {
+				continue
+			}
+			return info, nil
 		}
-		return info, nil
+		return nil, nil
 	}
 
-	for _, code := range possibleCodes {
-		for _, provider := range providersForCode(code) {
-			if info, err := lookup(code, provider); err != nil || info != nil {
-				return info, err
-			}
+	for _, code := range candidates.Censored {
+		if info, err := lookup(code, censoredGroup, providersForCode(code, censoredGroup)); err != nil || info != nil {
+			return info, err
 		}
 	}
-	for _, code := range uncensoredPossibleCodes {
-		if info, err := lookup(code, ProviderAvsox); err != nil || info != nil {
+	for _, code := range candidates.Uncensored {
+		if info, err := lookup(code, uncensoredGroup, providersForCode(code, uncensoredGroup)); err != nil || info != nil {
+			return info, err
+		}
+	}
+	for _, code := range candidates.FC2 {
+		if info, err := lookup(code, fc2Group, providersForCode(code, fc2Group)); err != nil || info != nil {
 			return info, err
 		}
 	}
 	// Backup sites run only after every primary lookup missed, so works the
 	// primary sites already cover keep their original metadata and request cost.
-	for _, code := range possibleCodes {
-		tried := providersForCode(code)
-		for _, provider := range fallbackProvidersForCode(code) {
-			if slices.Contains(tried, provider) {
-				continue
-			}
-			if _, err := c.providerFor(provider); err != nil {
-				continue
-			}
-			info, err := lookup(code, provider)
-			if err != nil {
-				return nil, err
-			}
-			if info != nil {
-				return withoutFallbackTags(info), nil
-			}
+	for _, code := range candidates.Censored {
+		info, err := lookup(code, censoredGroup, c.availableProviders(fallbackProvidersForCode(code)))
+		if err != nil || info != nil {
+			return withoutFallbackTags(info), err
 		}
 	}
 	if len(failures) > 0 {
@@ -77,11 +80,16 @@ func (c *MetadataClient) ResolveJavByCodes(ctx context.Context, possibleCodes, u
 	return nil, ErrNotFound
 }
 
-func providersForCode(code string) []Provider {
+func providersForCode(code string, group codeGroup) []Provider {
+	switch group {
+	case fc2Group:
+		return []Provider{ProviderAvsox, ProviderJPHoo}
+	case uncensoredGroup:
+		return []Provider{ProviderJavBus, ProviderAvsox}
+	}
+
 	code = strings.ToUpper(strings.TrimSpace(code))
 	switch {
-	case strings.HasPrefix(code, "FC2-PPV-"):
-		return nil // Try FC2 through the uncensored AVSOX fallback.
 	case strings.HasPrefix(code, "GANA-"):
 		return []Provider{ProviderJavMenu, ProviderJavBus}
 	case strings.HasPrefix(code, "STARS-"):
@@ -93,12 +101,29 @@ func providersForCode(code string) []Provider {
 	}
 }
 
-// fallbackProvidersForCode lists backup sites tried after all primary lookups miss.
+// fallbackProvidersForCode lists the backup sites for a censored candidate,
+// excluding sites its primary route already queried.
 func fallbackProvidersForCode(code string) []Provider {
-	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(code)), "FC2-PPV-") {
-		return nil
+	primary := providersForCode(code, censoredGroup)
+	var backups []Provider
+	for _, provider := range []Provider{ProviderAvmoo, ProviderJavDB} {
+		if !slices.Contains(primary, provider) {
+			backups = append(backups, provider)
+		}
 	}
-	return []Provider{ProviderAvmoo, ProviderJavDB}
+	return backups
+}
+
+// availableProviders drops sites this client has no implementation for, so an
+// optional backup site is never reported as a lookup failure.
+func (c *MetadataClient) availableProviders(providers []Provider) []Provider {
+	available := make([]Provider, 0, len(providers))
+	for _, provider := range providers {
+		if _, err := c.providerFor(provider); err == nil {
+			available = append(available, provider)
+		}
+	}
+	return available
 }
 
 // withoutFallbackTags drops JavDB tags, whose vocabulary differs from the

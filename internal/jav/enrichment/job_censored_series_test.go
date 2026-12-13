@@ -10,7 +10,7 @@ import (
 	"javboss/internal/models"
 )
 
-func TestEnrichCensoredSeriesUsesJavMenu(t *testing.T) {
+func TestEnrichCensoredSeriesJavMenu(t *testing.T) {
 	deps := newTestDependencies()
 	uncensored, censored := true, false
 	for _, tc := range []struct {
@@ -20,8 +20,8 @@ func TestEnrichCensoredSeriesUsesJavMenu(t *testing.T) {
 		want     string
 		wantKeys []string
 	}{
-		{"censored", &censored, false, "Menu Series", []string{"v2:jav:javmenu:lookup_jav:SER-001"}},
-		{"unknown censor state", nil, false, "Menu Series", []string{"v2:jav:javmenu:lookup_jav:SER-001"}},
+		{"censored", &censored, false, "Menu Series", []string{testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
+		{"unknown censor state", nil, false, "Menu Series", []string{testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
 		{"uncensored excluded", &uncensored, false, "", nil},
 		{"existing series preserved", &censored, true, "Existing Series", nil},
 	} {
@@ -31,7 +31,7 @@ func TestEnrichCensoredSeriesUsesJavMenu(t *testing.T) {
 			if err := gdb.Create(&studio).Error; err != nil {
 				t.Fatal(err)
 			}
-			row := models.Jav{Code: "SER-001", Title: "Original", StudioID: &studio.ID, IsUncensored: tc.state}
+			row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "SER-001", Title: "Original", StudioID: &studio.ID, IsUncensored: tc.state}
 			if tc.existing {
 				series := models.JavSeries{Name: "Existing Series"}
 				if err := gdb.Create(&series).Error; err != nil {
@@ -43,7 +43,7 @@ func TestEnrichCensoredSeriesUsesJavMenu(t *testing.T) {
 				t.Fatal(err)
 			}
 			cache := &metadataLookupCache{values: map[string]scrape.JavInfo{
-				"v2:jav:javmenu:lookup_jav:SER-001": {Series: " Menu Series ", Studio: "Unwanted Studio", Title: "Unwanted", Actors: []string{"Unwanted Idol"}},
+				testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001": {ReleaseUnix: testReleaseUnix, Series: " Menu Series ", Studio: "Unwanted Studio", Title: "Unwanted", Actors: []string{"Unwanted Idol"}},
 			}}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
@@ -97,12 +97,11 @@ func TestEnrichCensoredSeriesCompositeProvider(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(deps, t)
 			censored := false
-			row := models.Jav{Code: "SER-001", Title: "Original", IsUncensored: &censored}
+			row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "SER-001", Title: "Original", IsUncensored: &censored}
 			if err := gdb.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
 			results := map[scrape.Provider]*scrape.JavInfo{
-
 				scrape.ProviderJavMenu:     {Series: "  "},
 				scrape.ProviderJavDatabase: {Series: "English Probe Series"},
 				scrape.ProviderAvmoo:       {Series: " Avmoo Series ", Studio: "Unwanted Studio", Title: "Unwanted Title", Actors: []string{"Unwanted Idol"}},
@@ -111,7 +110,7 @@ func TestEnrichCensoredSeriesCompositeProvider(t *testing.T) {
 				results[provider] = info
 			}
 			var calls []scrape.Provider
-			err := enrichCensoredSeries(context.Background(), func(_ context.Context, code string, provider scrape.Provider) (*scrape.JavInfo, error) {
+			err := enrichCensoredSeries(context.Background(), func(_ context.Context, code string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 				if code != row.Code {
 					t.Fatalf("code=%s, want %s", code, row.Code)
 				}
@@ -157,18 +156,18 @@ func TestEnrichCensoredSeriesCompositeProvider(t *testing.T) {
 func TestEnrichCensoredSeriesStopsAfterCanceledProbe(t *testing.T) {
 	deps := newTestDependencies()
 	gdb := openEnrichmentTestDB(deps, t)
-	row := models.Jav{Code: "SER-001"}
+	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "SER-001"}
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var calls []scrape.Provider
-	err := enrichCensoredSeries(ctx, func(_ context.Context, _ string, provider scrape.Provider) (*scrape.JavInfo, error) {
+	err := enrichCensoredSeries(ctx, func(_ context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 		calls = append(calls, provider)
 		if provider == scrape.ProviderJavDatabase {
 			cancel()
-			return &scrape.JavInfo{Series: "English Probe Series"}, nil
+			return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "English Probe Series"}, nil
 		}
 		return nil, scrape.ErrNotFound
 	})
