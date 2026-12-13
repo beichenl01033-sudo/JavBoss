@@ -200,7 +200,7 @@ func collectJavDBActorTexts(root *html.Node) []string {
 	seen := make(map[string]struct{})
 	var texts []string
 	htmlutil.DocumentSelection(root).Find("a").Each(func(_ int, link *goquery.Selection) {
-		if isJavDBMaleActorLink(htmlutil.FirstSelectionNode(link)) {
+		if javDBActorGenderOf(htmlutil.FirstSelectionNode(link)) != javDBActorGenderFemale {
 			return
 		}
 		text := htmlutil.CleanSelectionText(link)
@@ -249,7 +249,7 @@ func collectJavDBActressLinks(root *html.Node, pageURL string) []javDBActressLin
 	var links []javDBActressLink
 	htmlutil.DocumentSelection(root).Find("a").Each(func(_ int, link *goquery.Selection) {
 		node := htmlutil.FirstSelectionNode(link)
-		if isJavDBMaleActorLink(node) {
+		if javDBActorGenderOf(node) == javDBActorGenderMale {
 			return
 		}
 		text := htmlutil.CleanSelectionText(link)
@@ -380,12 +380,46 @@ func isJavDBStudioURL(href string) bool {
 	return strings.Contains(href, "/makers/")
 }
 
-func isJavDBMaleActorLink(anchor *html.Node) bool {
+type javDBActorGender uint8
+
+const (
+	javDBActorGenderUnknown javDBActorGender = iota
+	javDBActorGenderFemale
+	javDBActorGenderMale
+)
+
+// javDBActorGenderOf reads both the class markers current JavDB pages put on
+// actor links and the ♀/♂ symbols older pages place after them. Current pages
+// may leave male links entirely unmarked.
+func javDBActorGenderOf(anchor *html.Node) javDBActorGender {
 	if anchor == nil {
-		return false
+		return javDBActorGenderUnknown
 	}
-	next := goquery.NewDocumentFromNode(anchor).Selection.NextAll().First()
-	return next.Is("strong.symbol.male") || (goquery.NodeName(next) == "strong" && htmlutil.CleanSelectionText(next) == "♂")
+	link := goquery.NewDocumentFromNode(anchor).Selection
+	switch {
+	case link.HasClass("actor-female"):
+		return javDBActorGenderFemale
+	case link.HasClass("actor-male"):
+		return javDBActorGenderMale
+	}
+	next := link.NextAll().First()
+	if next.HasClass("symbol") {
+		switch {
+		case next.HasClass("female"):
+			return javDBActorGenderFemale
+		case next.HasClass("male"):
+			return javDBActorGenderMale
+		}
+	}
+	if goquery.NodeName(next) == "strong" {
+		switch htmlutil.CleanSelectionText(next) {
+		case "♀":
+			return javDBActorGenderFemale
+		case "♂":
+			return javDBActorGenderMale
+		}
+	}
+	return javDBActorGenderUnknown
 }
 
 func normalizeJavDBLabel(label string) string {
