@@ -32,13 +32,15 @@ import WatchTimeIcons from '@/features/playback/components/WatchTimeIcons'
 import HighlightBadge from '@/features/highlights/components/HighlightBadge'
 import LtxBadges from '@/features/ltx/components/LtxBadges'
 
-// Hidden to keep the cover uncluttered; the handlers stay wired so they can be re-enabled.
-const SHOW_COVER_EXTERNAL_LINKS = false
-const SHOW_COVER_PREVIEW_ACTION = false
-const SHOW_COVER_SCREENSHOTS_ACTION = false
-
 export default function JavCard(props) {
-  const { portrait = false, highSaturationTags = true } = props
+  const {
+    portrait = false,
+    highSaturationTags = true,
+    // Hidden by default to keep the cover uncluttered; the handlers stay wired for callers that opt in.
+    showExternalLinks = false,
+    showCoverPreview = false,
+    showScreenshots = false,
+  } = props
   const [coverCropEditorOpen, setCoverCropEditorOpen] = useState(false)
   const coverButtonSizeClassName = portrait ? 'h-7 w-7' : 'h-8 w-8'
   const coverSmallButtonSizeClassName = portrait ? 'h-6 w-6' : 'h-7 w-7'
@@ -138,8 +140,8 @@ export default function JavCard(props) {
   const fullDurationText = durationText || zh('时长未知', 'Unknown duration')
   const compactDurationText = item?.duration_min ? `${item.duration_min} min` : '—'
   const showCropAction = portrait && Boolean(cover) && Boolean(item?.id)
-  const showPreviewAction = SHOW_COVER_PREVIEW_ACTION && Boolean(cover)
-  const showScreenshotsAction = SHOW_COVER_SCREENSHOTS_ACTION && canOpen
+  const showPreviewAction = showCoverPreview && Boolean(cover)
+  const showScreenshotsAction = showScreenshots && canOpen
   const showStudio = !hideStudio && Boolean(studioText)
   const showSeries = !hideSeries && Boolean(seriesText)
   const studioMetadata = showStudio ? (
@@ -353,7 +355,7 @@ export default function JavCard(props) {
               </Tooltip>
             ) : null}
           </div>
-          {SHOW_COVER_EXTERNAL_LINKS && externalLinks.length > 0 ? (
+          {showExternalLinks && externalLinks.length > 0 ? (
             <div className="jav-card-cover-action card-hover-focus-visible group/external-links absolute bottom-2 left-2 right-2 z-10 flex max-w-[calc(100%-1rem)] items-center opacity-0 transition-opacity group-hover:opacity-100">
               {portrait ? (
                 <button

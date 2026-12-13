@@ -47,6 +47,7 @@ createRoot(document.getElementById('root')).render(
         {[false, true].map((uncensored) => (
           <div key={String(uncensored)} data-category={uncensored ? 'uncensored' : 'censored'}>
             <JavCard
+              showExternalLinks
               item={{
                 id: uncensored ? 2 : 1,
                 code: 'ABC-123',
