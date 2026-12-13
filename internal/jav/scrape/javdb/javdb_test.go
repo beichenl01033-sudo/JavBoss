@@ -1,6 +1,7 @@
 package javdb
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -479,5 +480,69 @@ func TestParseJavDBCoverURL(t *testing.T) {
 	got := parseJavDBCoverURL(doc, "https://javdb.com/v/kKdRm")
 	if got != "https://c0.jdbstatic.com/covers/kk/kKdRm.jpg" {
 		t.Fatalf("unexpected cover url: %q", got)
+	}
+}
+
+func TestParseJavDBMovieActorsKeepsOnlyFemaleActors(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		actors string
+		want   []string
+	}{
+		{
+			// Markup observed on https://javdb.com/v/0expQa: the male performer is an unmarked link.
+			name:   "current class markers with unmarked male",
+			actors: `<a class="actor-female" href="/actors/qDYDe">柏木ふみか</a>, <a href="/actors/vD35Y">スケザネヘイタ</a>`,
+			want:   []string{"柏木ふみか"},
+		},
+		{
+			name:   "current class markers for both genders",
+			actors: `<a class="actor-female" href="/actors/a">女優A</a>, <a class="actor-male" href="/actors/b">男優B</a>, <a class="actor-female" href="/actors/c">女優C</a>`,
+			want:   []string{"女優A", "女優C"},
+		},
+		{
+			name:   "legacy gender symbols",
+			actors: `<a href="/actors/QNen">岬ななみ</a><strong class="symbol female">♀</strong> <a href="/actors/zXAE">吉村卓</a><strong class="symbol male">♂</strong>`,
+			want:   []string{"岬ななみ"},
+		},
+		{
+			name:   "legacy symbols without classes",
+			actors: `<a href="/actors/a">女優A</a><strong>♀</strong> <a href="/actors/b">男優B</a><strong>♂</strong>`,
+			want:   []string{"女優A"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := html.Parse(strings.NewReader(`<!doctype html><html><body>
+  <h2 class="title is-4"><strong>EBWH-395 </strong><strong class="current-title">title</strong></h2>
+  <nav class="panel movie-panel-info">
+    <div class="panel-block"><strong>番號:</strong> <span class="value">EBWH-395</span></div>
+    <div class="panel-block"><strong>導演:</strong> <span class="value"><a href="/directors/zk8W">スケザネヘイタ</a></span></div>
+    <div class="panel-block"><strong>演員:</strong> <span class="value">` + tc.actors + `</span></div>
+  </nav>
+</body></html>`))
+			if err != nil {
+				t.Fatalf("parse html: %v", err)
+			}
+			info := parseJavDBMovieInfo(doc)
+			if info == nil {
+				t.Fatal("expected info, got nil")
+			}
+			if !reflect.DeepEqual(info.Actors, tc.want) {
+				t.Fatalf("actors = %q, want %q", info.Actors, tc.want)
+			}
+		})
+	}
+}
+
+func TestCollectJavDBActressLinksSkipsMarkedMaleActors(t *testing.T) {
+	doc, err := html.Parse(strings.NewReader(`<!doctype html><html><body><span class="value">
+  <a class="actor-female" href="/actors/a">女優A</a>, <a class="actor-male" href="/actors/b">男優B</a>
+</span></body></html>`))
+	if err != nil {
+		t.Fatalf("parse html: %v", err)
+	}
+	links := collectJavDBActressLinks(doc, "https://javdb.com/v/x")
+	if len(links) != 1 || links[0].text != "女優A" || links[0].href != "https://javdb.com/actors/a" {
+		t.Fatalf("links = %#v, want only 女優A", links)
 	}
 }
