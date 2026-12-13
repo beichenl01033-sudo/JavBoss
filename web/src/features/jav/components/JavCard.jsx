@@ -17,6 +17,8 @@ import StarRoundedIcon from '@mui/icons-material/StarRounded'
 import StarBorderRoundedIcon from '@mui/icons-material/StarBorderRounded'
 import SearchIcon from '@mui/icons-material/Search'
 import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined'
+import AddRoundedIcon from '@mui/icons-material/AddRounded'
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import { ReleaseIcon, DurationIcon } from '@/features/jav/components/JavMetadataIcons'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import SmartDisplayOutlinedIcon from '@mui/icons-material/SmartDisplayOutlined'
@@ -29,6 +31,11 @@ import { JavItemEditors } from '@/features/jav/components/JavItemEditors'
 import WatchTimeIcons from '@/features/playback/components/WatchTimeIcons'
 import HighlightBadge from '@/features/highlights/components/HighlightBadge'
 import LtxBadges from '@/features/ltx/components/LtxBadges'
+
+// Hidden to keep the cover uncluttered; the handlers stay wired so they can be re-enabled.
+const SHOW_COVER_EXTERNAL_LINKS = false
+const SHOW_COVER_PREVIEW_ACTION = false
+const SHOW_COVER_SCREENSHOTS_ACTION = false
 
 export default function JavCard(props) {
   const { portrait = false, highSaturationTags = true } = props
@@ -70,6 +77,10 @@ export default function JavCard(props) {
     canOpen,
     handleOpenCoverPreview,
     handleOpenScreenshots,
+    canToggleLtx,
+    ltxLabelled,
+    ltxSaving,
+    handleToggleLtx,
     titleText,
     titleClampStyle,
     codeText,
@@ -126,6 +137,9 @@ export default function JavCard(props) {
   const metadataTextClassName = portrait ? 'text-[11px] leading-4 tracking-tight' : 'text-xs'
   const fullDurationText = durationText || zh('时长未知', 'Unknown duration')
   const compactDurationText = item?.duration_min ? `${item.duration_min} min` : '—'
+  const showCropAction = portrait && Boolean(cover) && Boolean(item?.id)
+  const showPreviewAction = SHOW_COVER_PREVIEW_ACTION && Boolean(cover)
+  const showScreenshotsAction = SHOW_COVER_SCREENSHOTS_ACTION && canOpen
   const showStudio = !hideStudio && Boolean(studioText)
   const showSeries = !hideSeries && Boolean(seriesText)
   const studioMetadata = showStudio ? (
@@ -339,7 +353,7 @@ export default function JavCard(props) {
               </Tooltip>
             ) : null}
           </div>
-          {externalLinks.length > 0 ? (
+          {SHOW_COVER_EXTERNAL_LINKS && externalLinks.length > 0 ? (
             <div className="jav-card-cover-action card-hover-focus-visible group/external-links absolute bottom-2 left-2 right-2 z-10 flex max-w-[calc(100%-1rem)] items-center opacity-0 transition-opacity group-hover:opacity-100">
               {portrait ? (
                 <button
@@ -420,11 +434,11 @@ export default function JavCard(props) {
               <StarBorderRoundedIcon sx={{ fontSize: portrait ? 16 : 18 }} />
             )}
           </button>
-          {cover || canOpen ? (
+          {showCropAction || canToggleLtx || showPreviewAction || showScreenshotsAction ? (
             <div
               className={`jav-card-cover-action card-hover-focus-visible absolute bottom-2 right-2 z-10 flex items-center opacity-0 transition-opacity group-hover:opacity-100 ${portrait ? 'gap-1' : 'gap-2'}`}
             >
-              {portrait && cover && item?.id ? (
+              {showCropAction ? (
                 <button
                   type="button"
                   onClick={() => setCoverCropEditorOpen(true)}
@@ -435,7 +449,42 @@ export default function JavCard(props) {
                   <CropRoundedIcon sx={{ fontSize: 16 }} />
                 </button>
               ) : null}
-              {cover ? (
+              {canToggleLtx ? (
+                <Tooltip
+                  title={
+                    ltxLabelled
+                      ? zh('取消 LTX 标记', 'Remove LTX label')
+                      : zh('标记为 LTX', 'Mark as LTX')
+                  }
+                  placement="top"
+                  arrow
+                >
+                  <button
+                    type="button"
+                    onClick={handleToggleLtx}
+                    disabled={ltxSaving}
+                    aria-pressed={ltxLabelled}
+                    aria-label={
+                      ltxLabelled
+                        ? zh('取消 LTX 标记', 'Remove LTX label')
+                        : zh('标记为 LTX', 'Mark as LTX')
+                    }
+                    className={`card-modal-trigger flex ${portrait ? 'h-7 gap-0.5 px-2 text-[11px]' : 'h-8 gap-1 px-2.5 text-xs'} items-center justify-center rounded-full font-bold tracking-wide text-white shadow-lg shadow-black/60 transition disabled:cursor-wait disabled:opacity-60 ${
+                      ltxLabelled
+                        ? 'bg-emerald-600 hover:bg-emerald-700'
+                        : 'bg-black/70 hover:bg-black/85'
+                    }`}
+                  >
+                    {ltxLabelled ? (
+                      <CheckRoundedIcon sx={{ fontSize: portrait ? 14 : 16 }} />
+                    ) : (
+                      <AddRoundedIcon sx={{ fontSize: portrait ? 14 : 16 }} />
+                    )}
+                    <span>LTX</span>
+                  </button>
+                </Tooltip>
+              ) : null}
+              {showPreviewAction ? (
                 <button
                   type="button"
                   onClick={handleOpenCoverPreview}
@@ -449,21 +498,23 @@ export default function JavCard(props) {
                   />
                 </button>
               ) : null}
-              <button
-                type="button"
-                onClick={handleOpenScreenshots}
-                disabled={!canOpen}
-                title={zh('查看截图', 'View screenshots')}
-                aria-label={zh('查看截图', 'View screenshots')}
-                className={`card-modal-trigger flex ${coverButtonSizeClassName} items-center justify-center rounded-full text-white shadow-lg shadow-black/60 ${
-                  canOpen ? 'bg-black/70 hover:bg-black/85' : 'cursor-not-allowed bg-black/30'
-                }`}
-              >
-                <PhotoLibraryOutlinedIcon
-                  className={`text-white ${portrait ? 'h-4 w-4' : 'h-5 w-5'}`}
-                  fontSize="inherit"
-                />
-              </button>
+              {showScreenshotsAction ? (
+                <button
+                  type="button"
+                  onClick={handleOpenScreenshots}
+                  disabled={!canOpen}
+                  title={zh('查看截图', 'View screenshots')}
+                  aria-label={zh('查看截图', 'View screenshots')}
+                  className={`card-modal-trigger flex ${coverButtonSizeClassName} items-center justify-center rounded-full text-white shadow-lg shadow-black/60 ${
+                    canOpen ? 'bg-black/70 hover:bg-black/85' : 'cursor-not-allowed bg-black/30'
+                  }`}
+                >
+                  <PhotoLibraryOutlinedIcon
+                    className={`text-white ${portrait ? 'h-4 w-4' : 'h-5 w-5'}`}
+                    fontSize="inherit"
+                  />
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>

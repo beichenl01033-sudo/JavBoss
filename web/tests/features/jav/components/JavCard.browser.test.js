@@ -337,10 +337,9 @@ test(
     })()`)
     assert.ok(dimensions.width < landscapeWidth)
     assert.ok(Math.abs(dimensions.width / dimensions.height - 376 / 538) < 0.001)
-    // The crop editor belongs immediately to the left of the full-cover preview.
     assert.equal(
-      await evaluate(`${cropButton}.nextElementSibling.getAttribute('aria-label')`),
-      'View cover'
+      await evaluate(`Boolean(document.querySelector('.jav-card [aria-label="View cover"]'))`),
+      false
     )
     const cropDialog = `document.querySelector('[role="dialog"][aria-label="Adjust cover"]')`
     const slider = `${cropDialog}.querySelector('input[type="range"]')`
@@ -657,8 +656,6 @@ test(
       ]}))
     }))`)
     for (const [label, dialogLabel] of [
-      ['View cover', 'Cover preview'],
-      ['View screenshots', 'Video Screenshots'],
       ['Adjust cover', 'Adjust cover'],
       ['Edit custom tags', 'Edit custom tags'],
       ['Add to JAV favorite groups', 'Choose favorite groups'],
@@ -696,5 +693,113 @@ test(
       await pressKey('Escape', 'Escape', 27)
       await waitFor(`!${dialog} && document.activeElement === ${button}`)
     }
+  }
+)
+
+test(
+  'JAV cover hides link, preview and screenshot actions and toggles LTX labels',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-jav-card-test',
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
+    await waitFor('document.querySelector(".jav-card")')
+    const cover = `document.querySelector('.jav-card .card-hover-scope')`
+    const mark = `${cover}.querySelector('[aria-label="Mark as LTX"]')`
+    const unmark = `${cover}.querySelector('[aria-label="Remove LTX label"]')`
+    const setVideos = async (videos) => {
+      await evaluate(`(async () => {
+        const response = await fetch('/jav/items/1', {method: 'PUT', body: JSON.stringify({videos: ${JSON.stringify(videos)}})});
+        window.testStore.getState().patchJavItem(await response.json());
+      })()`)
+    }
+    // Emulate the backend rename and keep the fixture list in sync for later reloads.
+    await evaluate(`(() => {
+      window.ltxRenames = [];
+      window.promptAnswer = (value) => value;
+      window.prompt = (_message, value) => window.promptAnswer(value);
+      const baseFetch = window.fetch;
+      window.fetch = async (input, init = {}) => {
+        const url = new URL(input, location.origin);
+        const match = url.pathname.match(/^\\/videos\\/(\\d+)\\/locations\\/(\\d+)\\/ltx$/);
+        if (!match || init.method !== 'PATCH') return baseFetch(input, init);
+        const body = JSON.parse(init.body);
+        window.ltxRenames.push({locationId: Number(match[2]), ...body});
+        const jav = await (await baseFetch('/jav/items/1')).json();
+        const videos = jav.videos.map(video => video.location_id === Number(match[2]) ? {...video, path: body.filename, filename: body.filename} : video);
+        await baseFetch('/jav/items/1', {method: 'PUT', body: JSON.stringify({videos})});
+        return Response.json(videos.find(video => video.location_id === Number(match[2])));
+      };
+    })()`)
+
+    // No renamable file: the toggle stays hidden.
+    assert.equal(await evaluate(`Boolean(${mark} || ${unmark})`), false)
+    await setVideos([
+      {
+        id: 1,
+        location_id: 2,
+        path: 'ABC-001.mp4',
+        filename: 'ABC-001.mp4',
+        directory_path: '/videos',
+      },
+    ])
+    await waitFor(mark)
+    for (const label of ['View cover', 'View screenshots', 'External links']) {
+      assert.equal(
+        await evaluate(`Boolean(${cover}.querySelector('[aria-label="${label}"]'))`),
+        false,
+        label
+      )
+    }
+    assert.equal(await evaluate(`${cover}.querySelectorAll('[aria-label^="Open in"]').length`), 0)
+    assert.equal(await evaluate(`${mark}.getAttribute('aria-pressed')`), 'false')
+
+    // Cancelling the filename prompt leaves the file untouched.
+    await evaluate(`window.promptAnswer = () => null; ${mark}.click()`)
+    await waitFor(`!${mark}.disabled`)
+    assert.equal(await evaluate('window.ltxRenames.length'), 0)
+
+    await evaluate(`window.promptAnswer = (value) => value; ${mark}.click()`)
+    await waitFor(`${unmark}?.getAttribute('aria-pressed') === 'true'`)
+    assert.deepEqual(await evaluate('window.ltxRenames'), [
+      { locationId: 2, filename: 'ABC-001_LTX.mp4', ltx: true },
+    ])
+    await waitFor(
+      `[...${cover}.querySelectorAll('span')].some(node => node.textContent === 'Local LTX')`
+    )
+
+    await evaluate(`${unmark}.click()`)
+    await waitFor(`${mark}?.getAttribute('aria-pressed') === 'false'`)
+    assert.deepEqual(await evaluate('window.ltxRenames.at(-1)'), {
+      locationId: 2,
+      filename: 'ABC-001.mp4',
+      ltx: false,
+    })
+
+    // With several files, removing the label only renames the labelled copies.
+    await setVideos([
+      {
+        id: 1,
+        location_id: 2,
+        path: 'ABC-001.mp4',
+        filename: 'ABC-001.mp4',
+        directory_path: '/videos',
+      },
+      {
+        id: 3,
+        location_id: 4,
+        path: 'ABC-001_LTX_CD2.mp4',
+        filename: 'ABC-001_LTX_CD2.mp4',
+        directory_path: '/videos',
+      },
+    ])
+    await waitFor(unmark)
+    await evaluate(`window.ltxRenames = []; ${unmark}.click()`)
+    await waitFor(`${mark}?.getAttribute('aria-pressed') === 'false'`)
+    assert.deepEqual(await evaluate('window.ltxRenames'), [
+      { locationId: 4, filename: 'ABC-001_CD2.mp4', ltx: false },
+    ])
+    assert.deepEqual(await evaluate('window.appErrors'), [])
   }
 )

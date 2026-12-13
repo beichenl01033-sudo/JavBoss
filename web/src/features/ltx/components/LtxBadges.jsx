@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { apiFetch, apiError } from '@/api/client'
-import { hasLtxFilename, ltxCodeKey } from '@/features/ltx/model'
+import { isLtxLabelledVideo, ltxCodeKey } from '@/features/ltx/model'
 import { zh } from '@/utils/i18n'
 import { useStore, videoSelectionKey } from '@/store'
 
@@ -59,16 +59,9 @@ export function LtxCatalogProvider({ children }) {
 export default function LtxBadges({ code, videos = [], className = '' }) {
   const catalog = useContext(CatalogContext)
   const updates = useStore((state) => state.videoLocationUpdates)
-  const localLtx = videos.some((original) => {
-    const video = { ...original, ...updates?.[videoSelectionKey(original)] }
-    return (
-      hasLtxFilename(video.filename || video.path) ||
-      video.locations?.some((loc) => {
-        const current = updates?.[`loc:${loc.id}`] || loc
-        return hasLtxFilename(current.filename || current.relative_path)
-      })
-    )
-  })
+  const localLtx = videos.some((video) =>
+    isLtxLabelledVideo({ ...video, ...updates?.[videoSelectionKey(video)] }, updates)
+  )
   const item = catalog?.index.get(ltxCodeKey(code))
   if (!localLtx && !item) return null
   const href = `https://ltxlib.dpdns.org/?q=${encodeURIComponent(code || '')}`

@@ -6,6 +6,19 @@ export function hasLtxFilename(value) {
   return /(^|[^a-z0-9])ltx(?=$|[^a-z0-9])/i.test(stem)
 }
 
+// `video` should already include its own pending rename; `updates` covers nested locations.
+export function isLtxLabelledVideo(video, updates) {
+  return (
+    hasLtxFilename(video.filename || video.path) ||
+    Boolean(
+      video.locations?.some((loc) => {
+        const current = updates?.[`loc:${loc.id}`] || loc
+        return hasLtxFilename(current.filename || current.relative_path)
+      })
+    )
+  )
+}
+
 export function ltxCodeKey(value) {
   return String(value || '')
     .trim()

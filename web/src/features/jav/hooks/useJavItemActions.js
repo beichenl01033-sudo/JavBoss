@@ -11,7 +11,8 @@ import { getJavDisplayTitle } from '@/utils/jav'
 import { normalizeJavTitleMaxRows } from '@/features/jav/presentation'
 import { buildExternalLinks } from '@/features/jav/externalLinks'
 import { openJavDBWithAssist } from '@/utils/javdb'
-import { useStore } from '@/store'
+import { useStore, videoSelectionKey } from '@/store'
+import { isLtxLabelledVideo } from '@/features/ltx/model'
 import { getErrorMessage } from '@/utils/errors'
 import { isUserJavTag } from '@/constants/jav'
 
@@ -155,6 +156,35 @@ export default function useJavItemActions({
     event.stopPropagation()
     if (!canOpen) return
     onOpenFile?.(openableVideos[0] || primaryVideo, item)
+  }
+
+  const videoLocationUpdates = useStore((state) => state.videoLocationUpdates)
+  const [ltxSaving, setLtxSaving] = useState(false)
+  const ltxRenamableVideos = videos
+    .filter((video) => Number(video?.location_id) > 0)
+    .map((video) => ({
+      ...video,
+      ...videoLocationUpdates?.[videoSelectionKey(video)],
+      jav: video.jav || (code ? { code } : undefined),
+    }))
+  const ltxLabelledVideos = ltxRenamableVideos.filter((video) =>
+    isLtxLabelledVideo(video, videoLocationUpdates)
+  )
+  const ltxLabelled = ltxLabelledVideos.length > 0
+  const canToggleLtx = typeof onManageVideoRename === 'function' && ltxRenamableVideos.length > 0
+
+  const handleToggleLtx = async (event) => {
+    event.stopPropagation()
+    if (!canToggleLtx || ltxSaving) return
+    const targets = ltxLabelled ? ltxLabelledVideos : ltxRenamableVideos
+    setLtxSaving(true)
+    try {
+      for (const video of targets) {
+        await onManageVideoRename(video, { ltx: !ltxLabelled })
+      }
+    } finally {
+      setLtxSaving(false)
+    }
   }
 
   const handleOpenScreenshots = (event) => {
@@ -580,6 +610,10 @@ export default function useJavItemActions({
     canOpen,
     handleOpenCoverPreview,
     handleOpenScreenshots,
+    canToggleLtx,
+    ltxLabelled,
+    ltxSaving,
+    handleToggleLtx,
     titleText,
     titleClampStyle,
     codeText,
