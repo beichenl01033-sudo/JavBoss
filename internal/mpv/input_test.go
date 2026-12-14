@@ -2,6 +2,7 @@ package mpv
 
 import (
 	"context"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -386,5 +387,60 @@ func TestConfiguredF9IsNotOverridden(t *testing.T) {
 	hint, err := buildStartupHotkeyHint()
 	if err != nil || !strings.Contains(hint, "F9：截图") || strings.Contains(hint, "字幕偏移") {
 		t.Fatalf("incorrect F9 hint: %q, %v", hint, err)
+	}
+}
+
+func TestBuildInputConfContentIncludesPlaybackControlDefaults(t *testing.T) {
+	previousProvider := playerConfigProvider
+	SetPlayerConfigProvider(nil)
+	defer func() {
+		SetPlayerConfigProvider(previousProvider)
+	}()
+
+	content, err := buildInputConfContent()
+	if err != nil {
+		t.Fatalf("buildInputConfContent returned error: %v", err)
+	}
+	for _, line := range []string{
+		"PGUP playlist-prev\n",
+		"PGDWN playlist-next\n",
+		"ENTER cycle fullscreen\n",
+		"m cycle mute\n",
+		"l script-message-to playlist_sidebar toggle\n",
+		"h script-message-to javboss_control add-highlight\n",
+		"j script-message-to javboss_highlight_sidebar toggle\n",
+		"WHEEL_UP no-osd add volume 5\n",
+		"WHEEL_DOWN no-osd add volume -5\n",
+	} {
+		if !strings.Contains(content, line) {
+			t.Fatalf("expected %q in mpv input config, got %q", line, content)
+		}
+	}
+
+	hint, err := buildStartupHotkeyHint()
+	if err != nil {
+		t.Fatalf("buildStartupHotkeyHint returned error: %v", err)
+	}
+	for _, line := range []string{"PGUP：上一个视频", "l：显示/隐藏播放列表", "h：添加亮点", "j：显示/隐藏亮点列表", "滚轮上：音量 +5%"} {
+		if !strings.Contains(hint, line) {
+			t.Fatalf("expected %q in mpv hotkey hint, got %q", line, hint)
+		}
+	}
+}
+
+func TestNormalizeHotkeysAcceptsCommandActions(t *testing.T) {
+	got := normalizeHotkeys([]hotkeyConfig{
+		{Key: "K", Action: "LOCATE_CURRENT", Amount: 9},
+		{Key: "WheelDown", Action: hotkeyActionSeek, Amount: -10},
+		{Key: "p", Action: "quit"},
+		{Key: "o", Action: hotkeyActionSeek},
+		{Key: "WheelLeft", Action: hotkeyActionMute},
+	})
+	want := []hotkeyConfig{
+		{Key: "k", Action: hotkeyActionLocateCurrent},
+		{Key: "WheelDown", Action: hotkeyActionSeek, Amount: -10},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("normalizeHotkeys() = %#v, want %#v", got, want)
 	}
 }

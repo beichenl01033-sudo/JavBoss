@@ -1,7 +1,55 @@
+import { zh } from '@/utils/i18n'
+
 export const PLAYER_HOTKEY_ACTIONS = {
   SEEK: 'seek',
   VOLUME: 'volume',
   SCREENSHOT: 'screenshot',
+  PLAYLIST_PREV: 'playlist_prev',
+  PLAYLIST_NEXT: 'playlist_next',
+  FULLSCREEN: 'fullscreen',
+  MUTE: 'mute',
+  TOGGLE_PLAYLIST: 'toggle_playlist',
+  LOCATE_CURRENT: 'locate_current',
+  ADD_HIGHLIGHT: 'add_highlight',
+  TOGGLE_HIGHLIGHTS: 'toggle_highlights',
+}
+
+const VALID_PLAYER_HOTKEY_ACTIONS = new Set(Object.values(PLAYER_HOTKEY_ACTIONS))
+
+export const PLAYER_HOTKEY_WHEEL_UP = 'WheelUp'
+export const PLAYER_HOTKEY_WHEEL_DOWN = 'WheelDown'
+
+export function playerHotkeyActionNeedsAmount(action) {
+  return action === PLAYER_HOTKEY_ACTIONS.SEEK || action === PLAYER_HOTKEY_ACTIONS.VOLUME
+}
+
+export function getPlayerHotkeyActionOptions() {
+  return [
+    { value: PLAYER_HOTKEY_ACTIONS.SEEK, label: zh('调节进度', 'Seek') },
+    { value: PLAYER_HOTKEY_ACTIONS.VOLUME, label: zh('调节音量', 'Volume') },
+    { value: PLAYER_HOTKEY_ACTIONS.SCREENSHOT, label: zh('截图', 'Screenshot') },
+    { value: PLAYER_HOTKEY_ACTIONS.PLAYLIST_PREV, label: zh('上一个视频', 'Previous video') },
+    { value: PLAYER_HOTKEY_ACTIONS.PLAYLIST_NEXT, label: zh('下一个视频', 'Next video') },
+    { value: PLAYER_HOTKEY_ACTIONS.FULLSCREEN, label: zh('全屏/退出全屏', 'Toggle fullscreen') },
+    { value: PLAYER_HOTKEY_ACTIONS.MUTE, label: zh('静音/取消静音', 'Toggle mute') },
+    {
+      value: PLAYER_HOTKEY_ACTIONS.TOGGLE_PLAYLIST,
+      label: zh('显示/隐藏播放列表', 'Show/hide playlist'),
+    },
+    {
+      value: PLAYER_HOTKEY_ACTIONS.LOCATE_CURRENT,
+      label: zh('播放列表回到当前视频', 'Reveal current video in playlist'),
+    },
+    // Highlights exist only in the MPV player; the web player ignores these.
+    {
+      value: PLAYER_HOTKEY_ACTIONS.ADD_HIGHLIGHT,
+      label: zh('添加亮点（仅 MPV）', 'Add highlight (MPV only)'),
+    },
+    {
+      value: PLAYER_HOTKEY_ACTIONS.TOGGLE_HIGHLIGHTS,
+      label: zh('显示/隐藏亮点列表（仅 MPV）', 'Show/hide highlights (MPV only)'),
+    },
+  ]
 }
 
 export const DEFAULT_PLAYER_HOTKEYS = [
@@ -16,8 +64,16 @@ export const DEFAULT_PLAYER_HOTKEYS = [
   { key: 'q', action: PLAYER_HOTKEY_ACTIONS.VOLUME, amount: -5 },
   { key: 'w', action: PLAYER_HOTKEY_ACTIONS.VOLUME, amount: 5 },
   { key: 'e', action: PLAYER_HOTKEY_ACTIONS.SCREENSHOT, amount: 0 },
+  { key: 'PageUp', action: PLAYER_HOTKEY_ACTIONS.PLAYLIST_PREV, amount: 0 },
+  { key: 'PageDown', action: PLAYER_HOTKEY_ACTIONS.PLAYLIST_NEXT, amount: 0 },
+  { key: 'Enter', action: PLAYER_HOTKEY_ACTIONS.FULLSCREEN, amount: 0 },
+  { key: 'm', action: PLAYER_HOTKEY_ACTIONS.MUTE, amount: 0 },
+  { key: 'l', action: PLAYER_HOTKEY_ACTIONS.TOGGLE_PLAYLIST, amount: 0 },
+  { key: 'h', action: PLAYER_HOTKEY_ACTIONS.ADD_HIGHLIGHT, amount: 0 },
+  { key: 'j', action: PLAYER_HOTKEY_ACTIONS.TOGGLE_HIGHLIGHTS, amount: 0 },
+  { key: PLAYER_HOTKEY_WHEEL_UP, action: PLAYER_HOTKEY_ACTIONS.VOLUME, amount: 5 },
+  { key: PLAYER_HOTKEY_WHEEL_DOWN, action: PLAYER_HOTKEY_ACTIONS.VOLUME, amount: -5 },
 ]
-
 function cloneDefaultPlayerHotkeys() {
   return DEFAULT_PLAYER_HOTKEYS.map((item) => ({ ...item }))
 }
@@ -53,9 +109,23 @@ export function formatPlayerHotkeyKey(key) {
   const normalized = normalizePlayerHotkeyKey(key)
   if (!normalized) return ''
   if (normalized === ' ') return 'Space'
+  if (normalized === PLAYER_HOTKEY_WHEEL_UP) return zh('滚轮上', 'Wheel up')
+  if (normalized === PLAYER_HOTKEY_WHEEL_DOWN) return zh('滚轮下', 'Wheel down')
   return normalized.length === 1 ? normalized.toUpperCase() : normalized
 }
 
+export function describePlayerHotkey(item) {
+  const key = formatPlayerHotkeyKey(item.key)
+  const amount = item.amount > 0 ? `+${item.amount}` : String(item.amount)
+  if (item.action === PLAYER_HOTKEY_ACTIONS.SEEK) {
+    return zh(`${key}：进度 ${amount} 秒`, `${key}: Seek ${amount} seconds`)
+  }
+  if (item.action === PLAYER_HOTKEY_ACTIONS.VOLUME) {
+    return zh(`${key}：音量 ${amount}%`, `${key}: Volume ${amount}%`)
+  }
+  const option = getPlayerHotkeyActionOptions().find((entry) => entry.value === item.action)
+  return zh(`${key}：${option?.label || ''}`, `${key}: ${option?.label || ''}`)
+}
 export function isReservedPlayerHotkeyKey(key) {
   const normalized = normalizePlayerHotkeyKey(key)
   return normalized === ' ' || normalized === 'Escape'
@@ -72,19 +142,13 @@ export function isSupportedPlayerHotkeyKey(key) {
 export function normalizePlayerHotkey(entry) {
   if (!entry || typeof entry !== 'object') return null
   const key = normalizePlayerHotkeyKey(entry.key)
-  const action =
-    entry.action === PLAYER_HOTKEY_ACTIONS.VOLUME
-      ? PLAYER_HOTKEY_ACTIONS.VOLUME
-      : entry.action === PLAYER_HOTKEY_ACTIONS.SEEK
-        ? PLAYER_HOTKEY_ACTIONS.SEEK
-        : entry.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT
-          ? PLAYER_HOTKEY_ACTIONS.SCREENSHOT
-          : ''
-  const amount = Number(entry.amount)
+  const action = VALID_PLAYER_HOTKEY_ACTIONS.has(entry.action) ? entry.action : ''
+  const needsAmount = playerHotkeyActionNeedsAmount(action)
+  const amount = needsAmount ? Number(entry.amount) : 0
   if (!key || !action || !Number.isFinite(amount)) {
     return null
   }
-  if (action !== PLAYER_HOTKEY_ACTIONS.SCREENSHOT && amount === 0) {
+  if (needsAmount && amount === 0) {
     return null
   }
   if (!isSupportedPlayerHotkeyKey(key) || isReservedPlayerHotkeyKey(key)) {
@@ -93,9 +157,8 @@ export function normalizePlayerHotkey(entry) {
   if (action === PLAYER_HOTKEY_ACTIONS.VOLUME && Math.abs(amount) > 100) {
     return null
   }
-  return { key, action, amount: action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT ? 0 : amount }
+  return { key, action, amount }
 }
-
 export function normalizePlayerHotkeysList(entries) {
   if (!Array.isArray(entries)) return []
   if (entries.length === 0) return cloneDefaultPlayerHotkeys()

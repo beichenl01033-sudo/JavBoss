@@ -4,12 +4,15 @@ import { getVideoDisplayName } from '@/utils/display'
 import { zh } from '@/utils/i18n'
 import usePlaylistResize from '@/features/playback/hooks/usePlaylistResize'
 
-export default function PlaybackPlaylist({ items, currentIndex, onSelect }) {
+export default function PlaybackPlaylist({ items, currentIndex, locateRequest = 0, onSelect }) {
   const activeRef = useRef(null)
   const resize = usePlaylistResize()
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: 'nearest' })
   }, [currentIndex, items])
+  useEffect(() => {
+    if (locateRequest > 0) activeRef.current?.scrollIntoView({ block: 'center' })
+  }, [locateRequest])
 
   return (
     <>

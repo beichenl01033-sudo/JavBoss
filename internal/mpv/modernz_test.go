@@ -143,6 +143,8 @@ func TestBundledPlaylistSidebarIsPersistentAndInteractive(t *testing.T) {
 		"font=auto\n",
 		"auto_hide_single=yes\n",
 		"hide_fullscreen=yes\n",
+		"scroll_rows=1\n",
+		"smooth_scroll=yes\n",
 	} {
 		if !strings.Contains(string(config), expected) {
 			t.Fatalf("expected bundled playlist sidebar config to contain %q", expected)
@@ -168,7 +170,8 @@ func TestBundledPlaylistSidebarIsPersistentAndInteractive(t *testing.T) {
 		`return "PingFang SC"`,
 		`return "Noto Sans CJK SC"`,
 		`\\fn%s`,
-		`update_interaction_area(width, panel_bottom, dragging or handle_hovered)`,
+		`update_interaction_area(width, panel_bottom, interaction_expanded())`,
+		`mp.register_script_message("locate", reveal_and_locate)`,
 		`local changed = hovered ~= handle_hovered`,
 		`if not mouse_x or mouse_x < pane_left then`,
 		`}↔`,

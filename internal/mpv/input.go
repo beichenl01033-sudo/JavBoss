@@ -40,20 +40,81 @@ type hotkeyConfig struct {
 	Amount float64 `json:"amount"`
 }
 
-var defaultHotkeys = []hotkeyConfig{
-	{Key: "a", Action: "seek", Amount: -1},
-	{Key: "z", Action: "seek", Amount: 1},
-	{Key: "s", Action: "seek", Amount: -5},
-	{Key: "x", Action: "seek", Amount: 5},
-	{Key: "d", Action: "seek", Amount: -30},
-	{Key: "c", Action: "seek", Amount: 30},
-	{Key: "f", Action: "seek", Amount: -300},
-	{Key: "v", Action: "seek", Amount: 300},
-	{Key: "q", Action: "volume", Amount: -5},
-	{Key: "w", Action: "volume", Amount: 5},
-	{Key: "e", Action: "screenshot", Amount: 0},
+const (
+	hotkeyActionSeek             = "seek"
+	hotkeyActionVolume           = "volume"
+	hotkeyActionScreenshot       = "screenshot"
+	hotkeyActionPlaylistPrev     = "playlist_prev"
+	hotkeyActionPlaylistNext     = "playlist_next"
+	hotkeyActionFullscreen       = "fullscreen"
+	hotkeyActionMute             = "mute"
+	hotkeyActionTogglePlaylist   = "toggle_playlist"
+	hotkeyActionLocateCurrent    = "locate_current"
+	hotkeyActionAddHighlight     = "add_highlight"
+	hotkeyActionToggleHighlights = "toggle_highlights"
+)
+
+// hotkeyActionCommands maps the actions that take no amount to mpv commands.
+var hotkeyActionCommands = map[string]string{
+	hotkeyActionScreenshot:       "screenshot",
+	hotkeyActionPlaylistPrev:     "playlist-prev",
+	hotkeyActionPlaylistNext:     "playlist-next",
+	hotkeyActionFullscreen:       "cycle fullscreen",
+	hotkeyActionMute:             "cycle mute",
+	hotkeyActionTogglePlaylist:   "script-message-to playlist_sidebar toggle",
+	hotkeyActionLocateCurrent:    "script-message-to playlist_sidebar locate",
+	hotkeyActionAddHighlight:     "script-message-to javboss_control add-highlight",
+	hotkeyActionToggleHighlights: "script-message-to javboss_highlight_sidebar toggle",
 }
 
+var hotkeyActionHints = map[string]string{
+	hotkeyActionScreenshot:       "截图",
+	hotkeyActionPlaylistPrev:     "上一个视频",
+	hotkeyActionPlaylistNext:     "下一个视频",
+	hotkeyActionFullscreen:       "全屏/退出全屏",
+	hotkeyActionMute:             "静音/取消静音",
+	hotkeyActionTogglePlaylist:   "显示/隐藏播放列表",
+	hotkeyActionLocateCurrent:    "播放列表回到当前视频",
+	hotkeyActionAddHighlight:     "添加亮点",
+	hotkeyActionToggleHighlights: "显示/隐藏亮点列表",
+}
+
+// HotkeyActionNeedsAmount reports whether a player hotkey action uses a non-zero amount.
+func HotkeyActionNeedsAmount(action string) bool {
+	return action == hotkeyActionSeek || action == hotkeyActionVolume
+}
+
+// IsValidHotkeyAction reports whether action is a supported player hotkey action.
+func IsValidHotkeyAction(action string) bool {
+	if HotkeyActionNeedsAmount(action) {
+		return true
+	}
+	_, ok := hotkeyActionCommands[action]
+	return ok
+}
+
+var defaultHotkeys = []hotkeyConfig{
+	{Key: "a", Action: hotkeyActionSeek, Amount: -1},
+	{Key: "z", Action: hotkeyActionSeek, Amount: 1},
+	{Key: "s", Action: hotkeyActionSeek, Amount: -5},
+	{Key: "x", Action: hotkeyActionSeek, Amount: 5},
+	{Key: "d", Action: hotkeyActionSeek, Amount: -30},
+	{Key: "c", Action: hotkeyActionSeek, Amount: 30},
+	{Key: "f", Action: hotkeyActionSeek, Amount: -300},
+	{Key: "v", Action: hotkeyActionSeek, Amount: 300},
+	{Key: "q", Action: hotkeyActionVolume, Amount: -5},
+	{Key: "w", Action: hotkeyActionVolume, Amount: 5},
+	{Key: "e", Action: hotkeyActionScreenshot, Amount: 0},
+	{Key: "PageUp", Action: hotkeyActionPlaylistPrev, Amount: 0},
+	{Key: "PageDown", Action: hotkeyActionPlaylistNext, Amount: 0},
+	{Key: "Enter", Action: hotkeyActionFullscreen, Amount: 0},
+	{Key: "m", Action: hotkeyActionMute, Amount: 0},
+	{Key: "l", Action: hotkeyActionTogglePlaylist, Amount: 0},
+	{Key: "h", Action: hotkeyActionAddHighlight, Amount: 0},
+	{Key: "j", Action: hotkeyActionToggleHighlights, Amount: 0},
+	{Key: "WheelUp", Action: hotkeyActionVolume, Amount: 5},
+	{Key: "WheelDown", Action: hotkeyActionVolume, Amount: -5},
+}
 var (
 	inputConfMu      sync.Mutex
 	inputConfPath    string
@@ -165,16 +226,18 @@ func buildInputConfContent() (string, error) {
 		}
 
 		switch item.Action {
-		case "seek":
+		case hotkeyActionSeek:
 			if settings[playerSeekModeConfigKey] == "exact" {
 				lines = append(lines, fmt.Sprintf("%s no-osd seek %s exact", keyName, formatAmount(item.Amount)))
 			} else {
 				lines = append(lines, fmt.Sprintf("%s script-binding javboss_control/adaptive-seek %s", keyName, formatAmount(item.Amount)))
 			}
-		case "volume":
+		case hotkeyActionVolume:
 			lines = append(lines, fmt.Sprintf("%s no-osd add volume %s", keyName, formatAmount(item.Amount)))
-		case "screenshot":
-			lines = append(lines, fmt.Sprintf("%s screenshot", keyName))
+		default:
+			if command, ok := hotkeyActionCommands[item.Action]; ok {
+				lines = append(lines, fmt.Sprintf("%s %s", keyName, command))
+			}
 		}
 	}
 
@@ -220,13 +283,16 @@ func buildStartupHotkeyHint() (string, error) {
 		if !ok {
 			continue
 		}
+		label := hintKeyName(keyName)
 		switch item.Action {
-		case "seek":
-			parts = append(parts, fmt.Sprintf("%s：进度 %s 秒", keyName, formatSignedAmount(item.Amount)))
-		case "volume":
-			parts = append(parts, fmt.Sprintf("%s：音量 %s%%", keyName, formatSignedAmount(item.Amount)))
-		case "screenshot":
-			parts = append(parts, fmt.Sprintf("%s：截图", keyName))
+		case hotkeyActionSeek:
+			parts = append(parts, fmt.Sprintf("%s：进度 %s 秒", label, formatSignedAmount(item.Amount)))
+		case hotkeyActionVolume:
+			parts = append(parts, fmt.Sprintf("%s：音量 %s%%", label, formatSignedAmount(item.Amount)))
+		default:
+			if hint, ok := hotkeyActionHints[item.Action]; ok {
+				parts = append(parts, fmt.Sprintf("%s：%s", label, hint))
+			}
 		}
 	}
 	parts = append(parts, "空格：暂停/继续")
@@ -283,13 +349,13 @@ func normalizeHotkeys(items []hotkeyConfig) []hotkeyConfig {
 		}
 
 		action := strings.ToLower(strings.TrimSpace(item.Action))
-		if action != "seek" && action != "volume" && action != "screenshot" {
+		if !IsValidHotkeyAction(action) {
 			continue
 		}
-		if action != "screenshot" && item.Amount == 0 {
+		if HotkeyActionNeedsAmount(action) && item.Amount == 0 {
 			continue
 		}
-		if action == "volume" && (item.Amount < -100 || item.Amount > 100) {
+		if action == hotkeyActionVolume && (item.Amount < -100 || item.Amount > 100) {
 			continue
 		}
 		if _, exists := seen[key]; exists {
@@ -310,7 +376,7 @@ func normalizeHotkeys(items []hotkeyConfig) []hotkeyConfig {
 }
 
 func normalizedHotkeyAmount(action string, amount float64) float64 {
-	if action == "screenshot" {
+	if !HotkeyActionNeedsAmount(action) {
 		return 0
 	}
 	return amount
@@ -367,6 +433,10 @@ func keyName(key string) (string, bool) {
 		return "PGUP", true
 	case "PageDown":
 		return "PGDWN", true
+	case "WheelUp":
+		return "WHEEL_UP", true
+	case "WheelDown":
+		return "WHEEL_DOWN", true
 	default:
 		if strings.HasPrefix(normalized, "F") {
 			n, err := strconv.Atoi(normalized[1:])
@@ -376,6 +446,16 @@ func keyName(key string) (string, bool) {
 		}
 		return "", false
 	}
+}
+
+func hintKeyName(mpvKey string) string {
+	switch mpvKey {
+	case "WHEEL_UP":
+		return "滚轮上"
+	case "WHEEL_DOWN":
+		return "滚轮下"
+	}
+	return mpvKey
 }
 
 func formatAmount(amount float64) string {

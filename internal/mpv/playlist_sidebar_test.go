@@ -27,7 +27,8 @@ func TestPlaylistSidebarHiDPI(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, mpvPath,
 		"--no-config", "--load-scripts=no", "--idle=yes", "--vo=null", "--ao=null",
-		"--script=testdata/playlist_sidebar_hidpi.lua", "--script-opts=sidebar-script="+script,
+		"--script=testdata/playlist_sidebar_hidpi.lua",
+		"--script-opts=sidebar-script="+script+",sidebar-state="+filepath.Join(t.TempDir(), "sidebar.json"),
 	)
 	output, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(output), "SIDEBAR_HIDPI_TESTS_PASSED") {

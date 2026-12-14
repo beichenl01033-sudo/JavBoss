@@ -16,9 +16,12 @@ import { createVideoScreenshot, fetchPlaybackInfo } from '@/features/video/api'
 import { getVideoDisplayName } from '@/utils/display'
 import {
   PLAYER_HOTKEY_ACTIONS,
-  formatPlayerHotkeyKey,
+  PLAYER_HOTKEY_WHEEL_DOWN,
+  PLAYER_HOTKEY_WHEEL_UP,
+  describePlayerHotkey,
   normalizePlayerHotkeyKey,
   parsePlayerHotkeys,
+  playerHotkeyActionNeedsAmount,
 } from '@/utils/playerHotkeys'
 import { zh } from '@/utils/i18n'
 import AppModal from '@/shared/ui/AppModal'
@@ -46,10 +49,9 @@ registerPreviewDisplay(videojs)
 const VOLUME_STORAGE_KEY = 'javboss.player.volume'
 const HOTKEY_HINT_DURATION_MS = 5000
 const SUBTITLE_RESULT_DURATION_MS = 3000
-
-function formatSignedAmount(amount) {
-  return amount > 0 ? `+${amount}` : String(amount)
-}
+// Browsers report one mouse-wheel notch as about 100 pixels (or 3 lines).
+const WHEEL_STEP_PIXELS = 100
+const WHEEL_LINE_PIXELS = 40
 
 export default function PlayerModal({
   video,
@@ -72,6 +74,8 @@ export default function PlayerModal({
   const [videoContainer, setVideoContainer] = useState(null)
   const onEndedRef = useRef(null)
   const [playlistVisible, setPlaylistVisible] = useState(true)
+  const [playlistLocateRequest, setPlaylistLocateRequest] = useState(0)
+  const playlistNavigationRef = useRef({ index: 0, length: 0, select: null })
   const onCloseRef = useRef(onClose)
   const hotkeyMapRef = useRef(new Map())
   const screenshotInFlightRef = useRef(false)
@@ -88,17 +92,7 @@ export default function PlayerModal({
   const [hotkeyHintVisible, setHotkeyHintVisible] = useState(false)
   const normalizedHotkeys = useMemo(() => parsePlayerHotkeys(hotkeys), [hotkeys])
   const hotkeyHintLines = useMemo(() => {
-    const lines = normalizedHotkeys.map((item) => {
-      const key = formatPlayerHotkeyKey(item.key)
-      const amount = formatSignedAmount(item.amount)
-      if (item.action === PLAYER_HOTKEY_ACTIONS.SEEK) {
-        return zh(`${key}：进度 ${amount} 秒`, `${key}: Seek ${amount} seconds`)
-      }
-      if (item.action === PLAYER_HOTKEY_ACTIONS.VOLUME) {
-        return zh(`${key}：音量 ${amount}%`, `${key}: Volume ${amount}%`)
-      }
-      return zh(`${key}：截图`, `${key}: Screenshot`)
-    })
+    const lines = normalizedHotkeys.map(describePlayerHotkey)
     lines.push(zh('空格：暂停/继续', 'Space: Pause/Resume'))
     lines.push(zh('ESC：退出播放器', 'ESC: Close player'))
     lines.push(
@@ -117,6 +111,11 @@ export default function PlayerModal({
   useEffect(() => {
     onEndedRef.current = () => {
       if (currentIndex + 1 < playlist.length) onSelectVideo?.(currentIndex + 1)
+    }
+    playlistNavigationRef.current = {
+      index: currentIndex,
+      length: playlist.length,
+      select: onSelectVideo,
     }
   }, [currentIndex, playlist.length, onSelectVideo])
 
@@ -321,6 +320,50 @@ export default function PlayerModal({
         })
     }
 
+    const toggleFullscreen = () => {
+      if (player.isFullscreen()) {
+        player.exitFullscreen()
+      } else {
+        player.requestFullscreen()
+      }
+    }
+
+    const runHotkey = (configured) => {
+      switch (configured.action) {
+        case PLAYER_HOTKEY_ACTIONS.SEEK:
+          seekBy(configured.amount)
+          return true
+        case PLAYER_HOTKEY_ACTIONS.VOLUME:
+          adjustVolume(configured.amount / 100)
+          return true
+        case PLAYER_HOTKEY_ACTIONS.SCREENSHOT:
+          captureScreenshot()
+          return true
+        case PLAYER_HOTKEY_ACTIONS.PLAYLIST_PREV:
+        case PLAYER_HOTKEY_ACTIONS.PLAYLIST_NEXT: {
+          const { index, length, select } = playlistNavigationRef.current
+          const next = index + (configured.action === PLAYER_HOTKEY_ACTIONS.PLAYLIST_NEXT ? 1 : -1)
+          if (next >= 0 && next < length) select?.(next)
+          return true
+        }
+        case PLAYER_HOTKEY_ACTIONS.FULLSCREEN:
+          toggleFullscreen()
+          return true
+        case PLAYER_HOTKEY_ACTIONS.MUTE:
+          player.muted(!player.muted())
+          return true
+        case PLAYER_HOTKEY_ACTIONS.TOGGLE_PLAYLIST:
+          setPlaylistVisible((visible) => !visible)
+          return true
+        case PLAYER_HOTKEY_ACTIONS.LOCATE_CURRENT:
+          setPlaylistVisible(true)
+          setPlaylistLocateRequest((request) => request + 1)
+          return true
+        default:
+          return false
+      }
+    }
+
     const handleKeyDown = (event) => {
       if (subtitleSettings.opened()) return
       const target = event.target
@@ -337,20 +380,8 @@ export default function PlayerModal({
         event.preventDefault()
         event.stopPropagation()
       }
-      if (
-        configured &&
-        (configured.action === PLAYER_HOTKEY_ACTIONS.SEEK ||
-          configured.action === PLAYER_HOTKEY_ACTIONS.VOLUME ||
-          configured.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT)
-      ) {
+      if (configured && runHotkey(configured)) {
         markHandled()
-        if (configured.action === PLAYER_HOTKEY_ACTIONS.SEEK) {
-          seekBy(configured.amount)
-        } else if (configured.action === PLAYER_HOTKEY_ACTIONS.VOLUME) {
-          adjustVolume(configured.amount / 100)
-        } else if (configured.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT) {
-          captureScreenshot()
-        }
         return
       }
       switch (key) {
@@ -384,6 +415,29 @@ export default function PlayerModal({
 
     window.addEventListener('keydown', handleKeyDown, true)
 
+    let wheelDistance = 0
+    const handleWheel = (event) => {
+      if (subtitleSettings.opened() || event.ctrlKey) return
+      if (event.target instanceof Element && event.target.closest('.vjs-menu')) return
+      const scale = event.deltaMode === 1 ? WHEEL_LINE_PIXELS : event.deltaMode === 2 ? 800 : 1
+      const delta = event.deltaY * scale
+      if (!delta) return
+      const configured = hotkeyMapRef.current.get(
+        delta < 0 ? PLAYER_HOTKEY_WHEEL_UP : PLAYER_HOTKEY_WHEEL_DOWN
+      )
+      if (!configured) return
+      event.preventDefault()
+      // Touchpads send many small deltas; accumulate them into mouse-notch sized steps.
+      if (Math.sign(delta) !== Math.sign(wheelDistance)) wheelDistance = 0
+      wheelDistance += delta
+      const steps = Math.trunc(Math.abs(wheelDistance) / WHEEL_STEP_PIXELS)
+      if (steps === 0) return
+      wheelDistance -= Math.sign(wheelDistance) * steps * WHEEL_STEP_PIXELS
+      const repeat = playerHotkeyActionNeedsAmount(configured.action) ? steps : 1
+      for (let i = 0; i < repeat; i++) runHotkey(configured)
+    }
+    playerEl.addEventListener('wheel', handleWheel, { passive: false })
+
     const handleVolumeChange = () => {
       try {
         localStorage.setItem(VOLUME_STORAGE_KEY, String(player.volume()))
@@ -402,6 +456,7 @@ export default function PlayerModal({
       setSubtitleSettingsOpen(false)
       setSubtitleSettingsHost((current) => (current === settingsHost ? null : current))
       window.removeEventListener('keydown', handleKeyDown, true)
+      playerEl.removeEventListener('wheel', handleWheel)
       playerEl.removeEventListener('click', closeSubtitleSettingsOutside, true)
       player.off('fullscreenchange', focusPlayer)
       player.off('volumechange', handleVolumeChange)
@@ -705,6 +760,7 @@ export default function PlayerModal({
             <PlaybackPlaylist
               items={playlist}
               currentIndex={currentIndex}
+              locateRequest={playlistLocateRequest}
               onSelect={onSelectVideo}
             />
           ) : null}

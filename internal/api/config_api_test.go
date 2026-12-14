@@ -698,3 +698,67 @@ func TestBrowserResumePlaybackSettingPersists(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateConfigPersistsPlayerHotkeyActions(t *testing.T) {
+	deps := newTestDependencies()
+	gin.SetMode(gin.TestMode)
+	database, err := dbpkg.Open(filepath.Join(t.TempDir(), "config.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	sqlDB, err := database.DB()
+	if err != nil {
+		t.Fatalf("database handle: %v", err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	deps.database = database
+	deps.bindDatabase(t)
+	router := gin.New()
+	router.PATCH("/config", updateConfig)
+
+	tests := []struct {
+		name   string
+		body   string
+		status int
+		want   string
+	}{
+		{
+			name:   "new actions drop amount",
+			body:   `{"player_hotkeys":[{"key":"PageUp","action":"playlist_prev","amount":3},{"key":"PageDown","action":"playlist_next"},{"key":"Enter","action":"fullscreen"},{"key":"M","action":"mute"},{"key":"l","action":"toggle_playlist"},{"key":"k","action":"locate_current"},{"key":"WheelUp","action":"volume","amount":5},{"key":"WheelDown","action":"seek","amount":-5}]}`,
+			status: http.StatusOK,
+			want:   `[{"key":"PageUp","action":"playlist_prev","amount":0},{"key":"PageDown","action":"playlist_next","amount":0},{"key":"Enter","action":"fullscreen","amount":0},{"key":"m","action":"mute","amount":0},{"key":"l","action":"toggle_playlist","amount":0},{"key":"k","action":"locate_current","amount":0},{"key":"WheelUp","action":"volume","amount":5},{"key":"WheelDown","action":"seek","amount":-5}]`,
+		},
+		{
+			name:   "unknown action",
+			body:   `{"player_hotkeys":[{"key":"p","action":"quit"}]}`,
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "seek requires amount",
+			body:   `{"player_hotkeys":[{"key":"p","action":"seek","amount":0}]}`,
+			status: http.StatusBadRequest,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPatch, "/config", bytes.NewReader([]byte(tt.body)))
+			req.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, req)
+			if response.Code != tt.status {
+				t.Fatalf("update config status = %d, want %d; body=%s", response.Code, tt.status, response.Body.String())
+			}
+			if tt.want == "" {
+				return
+			}
+			got, err := dbpkg.Default().ListConfig(context.Background())
+			if err != nil {
+				t.Fatalf("list config: %v", err)
+			}
+			if got["player_hotkeys"] != tt.want {
+				t.Fatalf("player_hotkeys = %q, want %q", got["player_hotkeys"], tt.want)
+			}
+		})
+	}
+}

@@ -1180,8 +1180,8 @@ export default function GlobalSettingsModal({
                 </h4>
                 <p className="mt-1 text-xs text-zinc-500 dark:text-ui-faint">
                   {zh(
-                    '正数表示增加，负数表示减少。`Space` 和 `Escape` 仍固定用于播放/暂停和关闭播放器。',
-                    'Positive numbers increase, negative numbers decrease. `Space` and `Escape` remain reserved for play/pause and close.'
+                    '正数表示增加，负数表示减少。聚焦按键框后滚动滚轮可绑定滚轮。MPV 和网页播放器共用这套快捷键；`Space` 和 `Escape` 仍固定用于播放/暂停和关闭播放器。',
+                    'Positive numbers increase, negative numbers decrease. Scroll while a key field is focused to bind the mouse wheel. MPV and the web player share these shortcuts; `Space` and `Escape` remain reserved for play/pause and close.'
                   )}
                 </p>
               </div>

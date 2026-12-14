@@ -561,11 +561,11 @@ func updateConfig(c *gin.Context) {
 				respondLocalizedError(c, http.StatusBadRequest, "播放器快捷键重复", "Duplicate player hotkeys")
 				return
 			}
-			if action != "seek" && action != "volume" && action != "screenshot" {
+			if !mpv.IsValidHotkeyAction(action) {
 				respondLocalizedError(c, http.StatusBadRequest, "播放器快捷键动作无效", "Invalid player hotkey action")
 				return
 			}
-			if action != "screenshot" && item.Amount == 0 {
+			if mpv.HotkeyActionNeedsAmount(action) && item.Amount == 0 {
 				respondLocalizedError(c, http.StatusBadRequest, "播放器快捷键数值不能为空", "Player hotkey amount is required")
 				return
 			}
@@ -771,7 +771,7 @@ func normalizeProxyHost(host string) (string, bool) {
 }
 
 func normalizedPlayerHotkeyAmount(action string, amount float64) float64 {
-	if action == "screenshot" {
+	if !mpv.HotkeyActionNeedsAmount(action) {
 		return 0
 	}
 	return amount

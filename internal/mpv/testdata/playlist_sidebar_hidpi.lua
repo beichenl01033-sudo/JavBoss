@@ -2,6 +2,7 @@ local real_mp = require "mp"
 local real_options = require "mp.options"
 local real_utils = require "mp.utils"
 local sidebar_path = real_mp.get_opt("sidebar-script")
+local state_path = real_mp.get_opt("sidebar-state")
 
 local function near(actual, expected)
     assert(math.abs(actual - expected) < 0.001, string.format("got %s, expected %s", actual, expected))
@@ -28,14 +29,18 @@ local function harness(scale, width, height, position, overrides)
     for i = 1, 40 do
         state.properties.playlist[i] = {id = i, title = "entry-" .. i}
     end
-    local overlay = {}
-    function overlay:update()
-        self.visible = true
+    local overlays = {}
+    local function new_overlay()
+        local overlay = {}
+        function overlay:update()
+            self.visible = true
+        end
+        function overlay:remove()
+            self.visible = false
+        end
+        overlays[#overlays + 1] = overlay
+        return overlay
     end
-    function overlay:remove()
-        self.visible = false
-    end
-    state.overlay = overlay
     local function property(name, fallback)
         if state.properties[name] == nil then return fallback end
         return state.properties[name]
@@ -46,7 +51,7 @@ local function harness(scale, width, height, position, overrides)
         get_property_native = property,
         set_property_number = function(name, value) state.properties[name] = value end,
         set_property_native = function(name, value) state.properties[name] = value end,
-        create_osd_overlay = function() return overlay end,
+        create_osd_overlay = new_overlay,
         get_osd_size = function() return state.width, state.height end,
         get_mouse_pos = function() return state.mouse_x, state.mouse_y end,
         set_mouse_area = function(x1, y1, x2, y2) state.area = {x1, y1, x2, y2} end,
@@ -74,23 +79,35 @@ local function harness(scale, width, height, position, overrides)
     }
     package.loaded["mp.options"] = {read_options = function(options)
         options.dock_sidebar = false -- Legacy overlay behavior is tested separately.
+        -- Animation frames are covered by run_scroll_tests; elsewhere a wheel
+        -- step should settle in one render so bitmap counts stay exact.
+        options.smooth_scroll = false
         for key, value in pairs(overrides or {}) do options[key] = value end
     end}
     package.loaded["mp.utils"] = real_utils
     dofile(sidebar_path)
     package.loaded["mp"] = real_mp
     package.loaded["mp.options"] = real_options
+    state.overlay = overlays[1]
 
+    function state:step()
+        local timers = self.timers
+        self.timers = {}
+        for _, callback in ipairs(timers) do callback() end
+    end
     function state:flush()
         while #self.timers > 0 do
-            local timers = self.timers
-            self.timers = {}
-            for _, callback in ipairs(timers) do callback() end
+            self:step()
         end
     end
     function state:mouse(x, y)
         self.mouse_x = (x + 0.25) * self.width / self.overlay.res_x
         self.mouse_y = (y + 0.25) * self.height / self.overlay.res_y
+    end
+    function state:move(x, y)
+        self:mouse(x, y)
+        self.bindings.mouse_move[2]()
+        self:flush()
     end
     function state:click(x, y)
         self:mouse(x, y)
@@ -98,16 +115,36 @@ local function harness(scale, width, height, position, overrides)
         self.bindings.mbtn_left[2]()
         self:flush()
     end
+    function state:wheel(direction, count)
+        for _ = 1, count or 1 do
+            self.bindings[direction > 0 and "wheel_down" or "wheel_up"][2]()
+        end
+    end
     function state:change(name, value)
         self.properties[name] = value
         assert(self.observers[name], "missing observer: " .. name)()
         self:flush()
     end
+    function state:message(name)
+        assert(self.messages[name], "missing script message: " .. name)()
+        self:flush()
+    end
+    -- Returns the playlist label rendered with its centre at logical y.
+    function state:label_at(y)
+        local x = self.overlay.res_x - 320 + 52
+        for line in self.overlay.data:gmatch("[^\n]+") do
+            if line:find(string.format("\\pos(%d,%d)\\clip", x, y), 1, true) then
+                return line:match("}([^}]*)$")
+            end
+        end
+    end
     state:flush()
-    assert(state.commands[1][1] == "script-message-to")
-    assert(state.commands[1][2] == "modernz")
-    assert(state.commands[1][3] == "osc-visibility")
-    assert(state.commands[1][4] == "always")
+    if state.overlay.visible then
+        assert(state.commands[1][1] == "script-message-to")
+        assert(state.commands[1][2] == "modernz")
+        assert(state.commands[1][3] == "osc-visibility")
+        assert(state.commands[1][4] == "always")
+    end
     state.commands = {}
     return state
 end
@@ -126,7 +163,7 @@ local function check_layout(state, logical_width, logical_height, pane_width)
     assert(state.overlay.data:find("\\pos(" .. (logical_width - pane_width + 52) .. ",75)", 1, true))
 end
 
-local function run_tests()
+local function run_hidpi_tests()
     for _, scale in ipairs({1, 1.25, 1.5, 2}) do
         local state = harness(scale)
         check_layout(state, 1000, 600, 320)
@@ -152,7 +189,7 @@ local function run_tests()
         state.bindings.mouse_leave[2]()
         state:flush()
         near(state.area[1], math.floor(595 * scale))
-        state.bindings.wheel_down[2]()
+        state:wheel(1, 3)
         state:flush()
         state:click(900, 75)
         assert(state.commands[2][2] == 3, "scrolled row click is misaligned")
@@ -252,7 +289,7 @@ local function run_tests()
     for i=1,40 do entries[tostring(i)]={key="video-"..i, title="Movie "..i} end
     normal:change("user-data/javboss/playlist-visuals", {generation="normal",entries=entries})
     assert(#normal.properties["user-data/javboss/playlist-cover-request"].keys == 6, "requested artwork outside the viewport")
-    normal.bindings.wheel_down[2]()
+    normal:wheel(1, 3)
     normal:flush()
     normal:click(900, 90)
     assert(normal.commands[#normal.commands][2] == 3, "normal cover rows lost scroll position")
@@ -443,6 +480,149 @@ local function run_tests()
     docked:flush()
     near(docked.properties["user-data/javboss/window-dock-request"].preferred, 0)
     near(docked.properties["video-margin-ratio-right"], 0)
+end
+
+local function run_scroll_tests()
+    -- 40 plain entries; 11 rows fit between the header and the footer at 1000x600.
+    local state = harness(1, nil, nil, nil, {smooth_scroll = true})
+    assert(state:label_at(75) == "entry-1")
+    state:wheel(1)
+    state:step()
+    local moving = false
+    for line in state.overlay.data:gmatch("[^\n]+") do
+        local y = line:match("\\pos%(732,(%d+)%)\\clip.*}entry%-2$")
+        if y and tonumber(y) > 75 and tonumber(y) < 110 then moving = true end
+    end
+    assert(moving, "wheel step did not glide between rows")
+    state:flush()
+    assert(state:label_at(75) == "entry-2", "one wheel step must move exactly one row")
+    assert(state.overlay.data:find("2–12 / 40 · ", 1, true), "footer does not show the visible range")
+    assert(state.overlay.data:find("↑ 回到第 1 个", 1, true), "footer does not offer to return to the current entry")
+    assert(state.overlay.data:find("2A2D35", 1, true), "scrollbar track missing")
+
+    state:wheel(1, 30)
+    state:flush()
+    assert(state:label_at(75) == "entry-30", "scrolling must stop at the last page")
+    assert(state.overlay.data:find("30–40 / 40 · ", 1, true), "range missing at the last page")
+    state:click(900, 487)
+    assert(state:label_at(75) == "entry-1", "footer click did not return to the current entry")
+    assert(#state.commands == 0, "footer click played an entry")
+
+    state:change("playlist-pos", 29)
+    assert(state:label_at(58 + 10 * 35 + 17) == "entry-30", "current entry not kept in view")
+    state:wheel(-1, 40)
+    state:flush()
+    assert(state.overlay.data:find("1–11 / 40 · ", 1, true) and state.overlay.data:find("↓ 回到第 30 个", 1, true))
+    state:message("locate")
+    assert(state:label_at(75) == "entry-25", "locate must centre the current entry")
+
+    -- Pressing the bottom of the scrollbar track jumps to the end; dragging follows.
+    state:mouse(996, 465)
+    state.bindings.mbtn_left[3]()
+    state:flush()
+    assert(state:label_at(75) == "entry-30", "track press did not jump")
+    state:mouse(996, 62)
+    state.bindings.mouse_move[2]()
+    state:flush()
+    assert(state:label_at(75) == "entry-1", "thumb drag did not follow the mouse")
+    state.bindings.mbtn_left[2]()
+    state:flush()
+    assert(#state.commands == 0, "scrollbar drag played an entry")
+
+    state:move(900, 110)
+    assert(state.overlay.data:find("383029", 1, true), "hovered row is not highlighted")
+    local function hovered_label()
+        for line in state.overlay.data:gmatch("[^\n]+") do
+            if line:find("&H383029&", 1, true) then
+                local y = tonumber(line:match("m %d+ (%d+) l"))
+                return state:label_at(y - 2 + 17)
+            end
+        end
+    end
+    local before = hovered_label()
+    state:wheel(1)
+    state:flush()
+    assert(hovered_label() ~= before and hovered_label() ~= nil, "hover stayed on the row that scrolled away")
+    state:wheel(-1)
+    state:flush()
+    state.bindings.mouse_leave[2]()
+    state:flush()
+    assert(not state.overlay.data:find("383029", 1, true), "hover highlight survived mouse leave")
+
+    -- Cover rows slide too, but a bitmap is only placed once its row is fully inside the list.
+    local covered = harness(1, nil, nil, nil, {smooth_scroll = true, cover_preview = false})
+    local entries, covers = {}, {}
+    for i = 1, 40 do
+        entries[tostring(i)] = {key = "video-" .. i, title = "Movie " .. i}
+        covers["video-" .. i] = {path = "poster-" .. i .. ".bgra", width = 256, height = 512}
+    end
+    covered:change("user-data/javboss/playlist-visuals", {generation = "covered", entries = entries})
+    covered.messages["covers-ready"]("covered", real_utils.format_json(covers))
+    covered:flush()
+    covered:wheel(1)
+    covered:step()
+    for _, bitmap in pairs(covered.active_bitmaps) do
+        assert(bitmap.y >= 58 and bitmap.y + bitmap.dh <= 470, "a sliding cover was drawn outside the list")
+    end
+    covered:flush()
+    local data = covered.overlay.data .. "\n"
+    assert(data:find("}Movie 2\n", 1, true) and not data:find("}Movie 1\n", 1, true), "cover rows did not settle one row down")
+end
+
+local function run_tooltip_tests()
+    local state = harness(1)
+    local title = string.rep("很长的中文标题", 20)
+    state.properties.playlist[2].title = title
+    state:change("playlist", state.properties.playlist)
+    state:move(900, 110)
+    assert(state.overlay.data:find("F2F3F5", 1, true), "truncated title has no tooltip")
+    state:move(900, 75)
+    assert(not state.overlay.data:find("F2F3F5", 1, true), "short title shows a tooltip")
+end
+
+local function run_toggle_tests()
+    local state = harness(1, nil, nil, 0, {state_file = state_path})
+    state:message("toggle")
+    assert(not state.overlay.visible and not state.enabled, "toggle did not hide the sidebar")
+    near(state.properties["video-margin-ratio-right"], 0)
+    state:message("toggle")
+    check_layout(state, 1000, 600, 320)
+
+    local full = harness(1)
+    full:change("fullscreen", true)
+    assert(not full.overlay.visible, "fullscreen shows the sidebar by default")
+    full:message("toggle")
+    assert(full.overlay.visible and full.enabled, "toggle did not show the sidebar in fullscreen")
+    full:change("fullscreen", false)
+    assert(full.overlay.visible, "leaving fullscreen hid the sidebar")
+
+    -- Other scripts hide the list temporarily; that must not be remembered.
+    state:message("hide")
+    local after_hide = harness(1, nil, nil, 0, {state_file = state_path})
+    assert(after_hide.overlay.visible, "a script hide was persisted")
+
+    -- Width and the user's hidden state survive a new player process.
+    state:message("show")
+    state:mouse(680, 200)
+    state.bindings.mouse_move[2]()
+    state.bindings.mbtn_left[3]()
+    state:mouse(600, 200)
+    state.bindings.mouse_move[2]()
+    state.bindings.mbtn_left[2]()
+    state:flush()
+    state:message("toggle")
+    local restored = harness(1, nil, nil, 0, {state_file = state_path})
+    assert(not restored.overlay.visible, "hidden state was not restored")
+    restored:message("toggle")
+    check_layout(restored, 1000, 600, 400)
+end
+local function run_tests()
+    run_hidpi_tests()
+    run_scroll_tests()
+    run_tooltip_tests()
+    if state_path and state_path ~= "" then
+        run_toggle_tests()
+    end
 end
 
 local ok, err = pcall(run_tests)

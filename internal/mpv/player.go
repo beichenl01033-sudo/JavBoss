@@ -368,8 +368,13 @@ func (s *playerSession) playVideoLocked(path string, options PlayOptions) error 
 	if err != nil {
 		return err
 	}
+	client, err := dialQuietIPCClient(s.ipcPath)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
 	for _, command := range commands {
-		if err := runIPCCommand(s.ipcPath, command); err != nil {
+		if err := client.run(command); err != nil {
 			if isIPCResponseError(err) && isOptionalBeforeLoadCommand(command) {
 				logging.Error("optional mpv ipc command ignored: %v", err)
 				continue
@@ -383,14 +388,14 @@ func (s *playerSession) playVideoLocked(path string, options PlayOptions) error 
 	if err != nil {
 		return err
 	}
-	if err := runIPCCommand(s.ipcPath, loadCommand); err != nil {
+	if err := client.run(loadCommand); err != nil {
 		return err
 	}
 	if !shouldRestoreWindowBeforeLoad() {
 		time.Sleep(darwinAfterLoadWindowRestoreDelay)
 	}
 	for _, command := range buildAfterLoadCommands() {
-		if err := runIPCCommand(s.ipcPath, command); err != nil {
+		if err := client.run(command); err != nil {
 			if isOptionalPlaybackCommand(command) {
 				logging.Error("optional mpv ipc command ignored: %v", err)
 				continue
@@ -413,8 +418,13 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem, startIndex int)
 	if err != nil {
 		return err
 	}
+	client, err := dialQuietIPCClient(s.ipcPath)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
 	for _, command := range commands {
-		if err := runIPCCommand(s.ipcPath, command); err != nil {
+		if err := client.run(command); err != nil {
 			if isIPCResponseError(err) && isOptionalBeforeLoadCommand(command) {
 				logging.Error("optional mpv ipc command ignored: %v", err)
 				continue
@@ -423,10 +433,10 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem, startIndex int)
 		}
 	}
 	// Register titles and playback callbacks before any new entry starts.
-	if err := runIPCCommand(s.ipcPath, []any{"stop"}); err != nil {
+	if err := client.run([]any{"stop"}); err != nil {
 		return err
 	}
-	if err := runIPCCommand(s.ipcPath, []any{"playlist-clear"}); err != nil {
+	if err := client.run([]any{"playlist-clear"}); err != nil {
 		return err
 	}
 	mode := items[startIndex].Options
@@ -440,11 +450,11 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem, startIndex int)
 		if err != nil {
 			return err
 		}
-		if err := runIPCCommand(s.ipcPath, command); err != nil {
+		if err := client.run(command); err != nil {
 			return err
 		}
 	}
-	data, err := queryIPCCommand(s.ipcPath, []any{"get_property", "playlist"})
+	data, err := client.query([]any{"get_property", "playlist"})
 	if err != nil {
 		return err
 	}
@@ -495,34 +505,34 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem, startIndex int)
 	s.events.setCallbacks(callbacks)
 	s.events.setSubtitles(subtitles, subtitleSavers, subtitleSelectionSavers)
 	s.events.setWatchReporters(reporters)
-	if err := runIPCCommand(s.ipcPath, []any{"set_property", "user-data/javboss/subtitle-editable-entries", editableSubtitles}); err != nil {
+	if err := client.run([]any{"set_property", "user-data/javboss/subtitle-editable-entries", editableSubtitles}); err != nil {
 		return err
 	}
-	if err := runIPCCommand(s.ipcPath, []any{"set_property", "user-data/javboss/playlist-titles", titles}); err != nil {
+	if err := client.run([]any{"set_property", "user-data/javboss/playlist-titles", titles}); err != nil {
 		return err
 	}
 	covers := newPlaylistCovers(s.ipcPath, sources)
 	s.events.setPlaylistCovers(covers)
-	if err := runIPCCommand(s.ipcPath, []any{"set_property", "user-data/javboss/playlist-visuals", map[string]any{"generation": covers.generation, "entries": visuals}}); err != nil {
+	if err := client.run([]any{"set_property", "user-data/javboss/playlist-visuals", map[string]any{"generation": covers.generation, "entries": visuals}}); err != nil {
 		s.events.setPlaylistCovers(nil)
 		return err
 	}
-	if err := runIPCCommand(s.ipcPath, []any{"set_property", "user-data/javboss/playlist-highlights", points}); err != nil {
+	if err := client.run([]any{"set_property", "user-data/javboss/playlist-highlights", points}); err != nil {
 		return err
 	}
 	if mode.HighlightMode && len(points) > 0 {
-		if err := runIPCCommand(s.ipcPath, []any{"script-message-to", "playlist_sidebar", "show"}); err != nil {
+		if err := client.run([]any{"script-message-to", "playlist_sidebar", "show"}); err != nil {
 			return err
 		}
 	}
-	if err := runIPCCommand(s.ipcPath, []any{"playlist-play-index", startIndex}); err != nil {
+	if err := client.run([]any{"playlist-play-index", startIndex}); err != nil {
 		return err
 	}
 	if !shouldRestoreWindowBeforeLoad() {
 		time.Sleep(darwinAfterLoadWindowRestoreDelay)
 	}
 	for _, command := range buildAfterLoadCommands() {
-		if err := runIPCCommand(s.ipcPath, command); err != nil {
+		if err := client.run(command); err != nil {
 			if isOptionalPlaybackCommand(command) {
 				logging.Error("optional mpv ipc command ignored: %v", err)
 				continue
@@ -598,6 +608,9 @@ func buildCommandArgs(path string, options PlayOptions, ipcPath string, startIdl
 	args = append(args, "--script="+modernZ.PlaylistScriptPath)
 	args = append(args, "--script="+modernZ.ControlScriptPath)
 	args = append(args, "--script="+modernZ.HighlightSidebarPath)
+	if statePath := playlistSidebarStatePath(); statePath != "" {
+		args = append(args, "--script-opt=playlist_sidebar-state_file="+statePath)
+	}
 	if runtime.GOOS == "darwin" {
 		args = append(args, "--script="+modernZ.WindowGeometryScriptPath)
 	}
@@ -802,13 +815,55 @@ func runIPCCommand(ipcPath string, command []any) error {
 }
 
 func queryIPCCommand(ipcPath string, command []any) (json.RawMessage, error) {
+	client, err := dialIPCClient(ipcPath)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	return client.query(command)
+}
+
+// ipcClient sends commands over one connection. Opening a connection per
+// command makes mpv start a client handler each time, which dominates the cost
+// of loading long playlists.
+type ipcClient struct {
+	conn   io.ReadWriteCloser
+	reader *bufio.Reader
+}
+
+func dialIPCClient(ipcPath string) (*ipcClient, error) {
 	conn, err := dialMPVIPC(ipcPath, ipcCommandTimeout)
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close()
+	return &ipcClient{conn: conn, reader: bufio.NewReader(conn)}, nil
+}
 
-	if deadlineConn, ok := conn.(interface{ SetDeadline(time.Time) error }); ok {
+// dialQuietIPCClient opens a connection that receives no mpv events, so a
+// long command sequence cannot fill the pipe with unread event lines.
+func dialQuietIPCClient(ipcPath string) (*ipcClient, error) {
+	client, err := dialIPCClient(ipcPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := client.run([]any{"disable_event", "all"}); err != nil {
+		client.Close()
+		return nil, err
+	}
+	return client, nil
+}
+
+func (c *ipcClient) Close() error {
+	return c.conn.Close()
+}
+
+func (c *ipcClient) run(command []any) error {
+	_, err := c.query(command)
+	return err
+}
+
+func (c *ipcClient) query(command []any) (json.RawMessage, error) {
+	if deadlineConn, ok := c.conn.(interface{ SetDeadline(time.Time) error }); ok {
 		_ = deadlineConn.SetDeadline(time.Now().Add(ipcCommandTimeout))
 	}
 
@@ -821,13 +876,12 @@ func queryIPCCommand(ipcPath string, command []any) (json.RawMessage, error) {
 		return nil, err
 	}
 	raw = append(raw, '\n')
-	if _, err := conn.Write(raw); err != nil {
+	if _, err := c.conn.Write(raw); err != nil {
 		return nil, err
 	}
 
-	reader := bufio.NewReader(conn)
 	for {
-		line, err := reader.ReadBytes('\n')
+		line, err := c.reader.ReadBytes('\n')
 		if err != nil {
 			return nil, err
 		}
@@ -848,7 +902,6 @@ func queryIPCCommand(ipcPath string, command []any) (json.RawMessage, error) {
 		return response.Data, nil
 	}
 }
-
 func commandName(command []any) string {
 	if len(command) == 0 {
 		return ""

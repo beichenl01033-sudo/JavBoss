@@ -3,11 +3,15 @@ import { useEffect, useRef, useState } from 'react'
 import {
   DEFAULT_PLAYER_HOTKEYS,
   PLAYER_HOTKEY_ACTIONS,
+  PLAYER_HOTKEY_WHEEL_DOWN,
+  PLAYER_HOTKEY_WHEEL_UP,
   formatPlayerHotkeyKey,
+  getPlayerHotkeyActionOptions,
   isReservedPlayerHotkeyKey,
   isSupportedPlayerHotkeyKey,
   normalizePlayerHotkey,
   normalizePlayerHotkeyKey,
+  playerHotkeyActionNeedsAmount,
 } from '@/utils/playerHotkeys'
 import { zh } from '@/utils/i18n'
 import { getErrorMessage } from '@/utils/errors'
@@ -55,7 +59,15 @@ export default function PlayerSettingsModal({ hotkeys, onSave }) {
     setSuccess('')
   }
 
-  const actionNeedsAmount = (action) => action !== PLAYER_HOTKEY_ACTIONS.SCREENSHOT
+  const actionNeedsAmount = playerHotkeyActionNeedsAmount
+  const actionOptions = getPlayerHotkeyActionOptions()
+
+  const captureKey = (id, nextKey) => {
+    if (!nextKey) return
+    setRowValue(id, { key: nextKey })
+    setError('')
+    setSuccess('')
+  }
 
   const handleReset = () => {
     setRows(createRows(DEFAULT_PLAYER_HOTKEYS))
@@ -155,14 +167,18 @@ export default function PlayerSettingsModal({ hotkeys, onSave }) {
               onKeyDown={(event) => {
                 event.preventDefault()
                 event.stopPropagation()
-                const nextKey = normalizePlayerHotkeyKey(event.key)
-                if (!nextKey) return
-                setRowValue(row.id, { key: nextKey })
-                setError('')
-                setSuccess('')
+                captureKey(row.id, normalizePlayerHotkeyKey(event.key))
+              }}
+              onWheel={(event) => {
+                // Only a focused field records the wheel, so scrolling the list stays usable.
+                if (document.activeElement !== event.currentTarget || event.deltaY === 0) return
+                captureKey(
+                  row.id,
+                  event.deltaY < 0 ? PLAYER_HOTKEY_WHEEL_UP : PLAYER_HOTKEY_WHEEL_DOWN
+                )
               }}
               onFocus={() => setError('')}
-              placeholder={zh('聚焦后按键', 'Press a key')}
+              placeholder={zh('聚焦后按键或滚动滚轮', 'Press a key or scroll')}
               className="form-field rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
             <select
@@ -171,21 +187,22 @@ export default function PlayerSettingsModal({ hotkeys, onSave }) {
                 const nextAction = event.target.value
                 setRowValue(row.id, {
                   action: nextAction,
-                  amount:
-                    nextAction === PLAYER_HOTKEY_ACTIONS.SCREENSHOT
-                      ? '0'
-                      : nextAction === PLAYER_HOTKEY_ACTIONS.VOLUME
-                        ? '10'
-                        : '5',
+                  amount: !actionNeedsAmount(nextAction)
+                    ? '0'
+                    : nextAction === PLAYER_HOTKEY_ACTIONS.VOLUME
+                      ? '10'
+                      : '5',
                 })
                 setError('')
                 setSuccess('')
               }}
               className="form-field rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-sm"
             >
-              <option value={PLAYER_HOTKEY_ACTIONS.SEEK}>{zh('调节进度', 'Seek')}</option>
-              <option value={PLAYER_HOTKEY_ACTIONS.VOLUME}>{zh('调节音量', 'Volume')}</option>
-              <option value={PLAYER_HOTKEY_ACTIONS.SCREENSHOT}>{zh('截图', 'Screenshot')}</option>
+              {actionOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
             {actionNeedsAmount(row.action) ? (
               <div className="flex items-center gap-2">
