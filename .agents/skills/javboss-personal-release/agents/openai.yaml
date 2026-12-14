@@ -1,0 +1,4 @@
+interface:
+  display_name: "JavBoss 个人版开发与发布"
+  short_description: "从 personal/web 开发新功能，验证后发布 vX.Y.Z-personal.N 为 Latest，供 install-personal.ps1 更新"
+  default_prompt: "使用 $javboss-personal-release 开发并发布 JavBoss 个人版；请说明要做的功能，发布时提供版本号或让我按规则提议。"
