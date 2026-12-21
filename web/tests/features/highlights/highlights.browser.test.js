@@ -12,8 +12,9 @@ test(
     await command('Page.navigate', {
       url: `${origin}/tests/fixtures/app.html?view=video&directory_id=1&highlight_only=1`,
     })
+    // Forced loads before URL hydration would omit the restored highlight filter.
     await waitFor(
-      'window.testStore && !window.testStore.getState().loading && document.querySelector("header")'
+      'window.testStore?.getState().navigationReady && !window.testStore.getState().loading && document.querySelector("header")'
     )
     await evaluate(`(() => {
     const original = window.fetch;
