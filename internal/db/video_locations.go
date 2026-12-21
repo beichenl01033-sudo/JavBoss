@@ -74,6 +74,7 @@ func (store *Store) VideoLocationsByDirectory(ctx context.Context, directoryID i
 func (store *Store) UpsertVideoLocation(ctx context.Context, videoID, directoryID int64, relativePath string, modifiedAt time.Time) (*models.VideoLocation, error) {
 	relativePath = cleanRelativePathForDB(relativePath)
 	filename := filepath.Base(filepath.FromSlash(relativePath))
+	modifiedAt = modifiedAt.UTC()
 	if videoID <= 0 || directoryID <= 0 || relativePath == "" {
 		return nil, errors.New("video_id, directory_id, and relative_path are required")
 	}
@@ -241,8 +242,10 @@ func (store *Store) UpdateVideoLocationPath(ctx context.Context, locationID int6
 	updates := map[string]any{
 		"relative_path": relativePath,
 		"filename":      filepath.Base(filepath.FromSlash(relativePath)),
-		"modified_at":   modifiedAt,
-		"updated_at":    gorm.Expr("CURRENT_TIMESTAMP"),
+		// SQLite orders these TEXT values lexically, so every writer must use the same
+		// UTC offset as directory scans; a local offset would shift the sort position.
+		"modified_at": modifiedAt.UTC(),
+		"updated_at":  gorm.Expr("CURRENT_TIMESTAMP"),
 	}
 
 	var loc models.VideoLocation
