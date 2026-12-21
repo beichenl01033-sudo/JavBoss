@@ -6,7 +6,7 @@ import { StudioDetailNavigationContext } from '@/navigation/studioDetailNavigati
 import { StudioCard } from '@/features/jav/components/JavStudioView'
 import JavStudioDetailModal from '@/features/jav/components/JavStudioDetailModal'
 import JavFavoriteModal from '@/features/favorites/components/JavFavoriteModal'
-import { buildUrlFromState } from '@/utils/urlState'
+import useLibraryLinks from '@/navigation/useLibraryLinks'
 import { navigationRoute } from '@/navigation/queryState'
 import { useStore } from '@/store'
 import '@/index.css'
@@ -16,6 +16,8 @@ const studio = {
   name: 'Test studio',
   aliases: ['Alias'],
   work_count: 100,
+  uncensored_count: 100,
+  censored_count: 0,
   code_prefixes: [
     { prefix: 'ABC', work_count: 5 },
     { prefix: 'XYZ', work_count: 12 },
@@ -41,7 +43,12 @@ window.fetch = (url, options) => {
           resolve(
             fail
               ? new Response('Unavailable', { status: 503 })
-              : Response.json({ ...studio, name: 'Updated studio' })
+              : Response.json({
+                  ...studio,
+                  name: 'Updated studio',
+                  uncensored_count: 0,
+                  censored_count: 100,
+                })
           )
         )
       )
@@ -59,6 +66,7 @@ function Fixture() {
   const [favorite, setFavorite] = useState(null)
   const route = useNavigationHistory({ configLoaded: true, initialViewMode: 'jav' })
   useEffect(() => route.schedulePendingScrollRestore(), [route])
+  const { buildRelatedJavUrl, buildResetJavUrl } = useLibraryLinks(route.pathname)
   const select = (filters) =>
     route.navigateFromStudioDetail(() =>
       useStore
@@ -87,12 +95,7 @@ function Fixture() {
             onSelectStudio={(item) => select({ studioId: item.id })}
             onSelectPrefix={(prefix) => select({ prefix: prefix.prefix })}
             onOpenSeriesFavorites={setFavorite}
-            buildJavUrl={(options) =>
-              buildUrlFromState(
-                { ...state, jav: { ...state.jav, ...options } },
-                window.location.pathname
-              )
-            }
+            buildJavUrl={state.jav.tab === 'list' ? buildRelatedJavUrl : buildResetJavUrl}
           />
         ) : null}
         <JavFavoriteModal

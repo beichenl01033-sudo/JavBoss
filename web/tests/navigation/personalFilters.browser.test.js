@@ -38,7 +38,7 @@ test(
     await evaluate(`document.querySelector('.video-card input[type="checkbox"]').click()`)
     await waitFor(`document.querySelector('button[aria-label="Selection menu"]')`)
     await evaluate(`document.querySelector('button[aria-label="Selection menu"]').click()`)
-    const selectAll = `[...document.querySelectorAll('[role="menuitem"]')].find(button=>button.textContent==='Select all')`
+    const selectAll = `[...document.querySelectorAll('[role="menuitem"]')].find(button=>button.textContent==='Select all pages')`
     await waitFor(selectAll)
     await evaluate(`${selectAll}.click()`)
     await waitFor(`window.testStore.getState().selectedVideoIds.size===2`)

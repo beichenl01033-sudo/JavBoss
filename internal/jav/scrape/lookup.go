@@ -9,6 +9,13 @@ import (
 	"javboss/internal/jav/scrape/metadata"
 )
 
+type movieCacheKey struct{}
+
+// RefreshMovie bypasses cached lookups during a manual file retry.
+func RefreshMovie(ctx context.Context) context.Context {
+	return context.WithValue(ctx, movieCacheKey{}, true)
+}
+
 // LookupJavByCode queries the default client.
 func LookupJavByCode(ctx context.Context, code string, provider Provider) (*JavInfo, error) {
 	return defaultMetadataClient.LookupJavByCode(ctx, code, provider)
@@ -21,6 +28,13 @@ func LookupJavByCodeAndDate(ctx context.Context, code string, provider Provider,
 
 // LookupJavByCode optionally filters results by proximity to a UTC release date.
 func (c *MetadataClient) LookupJavByCode(ctx context.Context, code string, provider Provider, releaseUnix ...int64) (*JavInfo, error) {
+	return c.lookupJavByCode(ctx, code, provider, "", releaseUnix...)
+}
+
+func (c *MetadataClient) lookupJavByCode(ctx context.Context, code string, provider Provider, group codeGroup, releaseUnix ...int64) (movie *JavInfo, lookupErr error) {
+	finish := observe(ctx, provider, code, group)
+	fromCache := false
+	defer func() { finish(movie, lookupErr, fromCache) }()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -40,23 +54,28 @@ func (c *MetadataClient) LookupJavByCode(ctx context.Context, code string, provi
 		}
 		key = "release:v2:" + time.Unix(releaseUnix[0], 0).UTC().Format(time.DateOnly) + ":" + codeKey
 	}
-	if cached, ok, err := lookupCacheGet[JavInfo](c, key); ok {
-		if cached != nil && !metadata.MatchesProviderReleaseDate(cached.ReleaseUnix, releaseUnix...) {
-			return nil, ErrNotFound
+	refresh, _ := ctx.Value(movieCacheKey{}).(bool)
+	if !refresh {
+		if cached, ok, err := lookupCacheGet[JavInfo](c, key); ok {
+			fromCache = true
+			if cached != nil && !metadata.MatchesProviderReleaseDate(cached.ReleaseUnix, releaseUnix...) {
+				return nil, ErrNotFound
+			}
+			return cached, err
 		}
-		return cached, err
-	}
-	if len(releaseUnix) > 0 {
-		// A code-only search may have cached the first of several editions.
-		// Only direct detail endpoints can safely reuse an inexact hit.
-		matches := metadata.MatchesReleaseDate
-		switch provider {
-		case ProviderJavMenu, ProviderJavBus, ProviderJavDatabase:
-			matches = metadata.MatchesProviderReleaseDate
-		}
-		cached, ok, err := lookupCacheGet[JavInfo](c, codeKey)
-		if ok && err == nil && cached != nil && matches(cached.ReleaseUnix, releaseUnix...) {
-			return cached, nil
+		if len(releaseUnix) > 0 {
+			// A code-only search may have cached the first of several editions.
+			// Only direct detail endpoints can safely reuse an inexact hit.
+			matches := metadata.MatchesReleaseDate
+			switch provider {
+			case ProviderJavMenu, ProviderJavBus, ProviderJavDatabase, ProviderR18Dev:
+				matches = metadata.MatchesProviderReleaseDate
+			}
+			cached, ok, err := lookupCacheGet[JavInfo](c, codeKey)
+			if ok && err == nil && cached != nil && matches(cached.ReleaseUnix, releaseUnix...) {
+				fromCache = true
+				return cached, nil
+			}
 		}
 	}
 	result, err := lookup.LookupJavByCode(ctx, code, releaseUnix...)

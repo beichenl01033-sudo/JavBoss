@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import UncensoredBadge from '@/features/jav/components/UncensoredBadge'
+import { memo, useState } from 'react'
 import Tooltip from '@/shared/ui/Tooltip'
 import CropRoundedIcon from '@mui/icons-material/CropRounded'
 import JavCoverCropModal from '@/features/jav/components/JavCoverCropModal'
@@ -32,7 +33,7 @@ import WatchTimeIcons from '@/features/playback/components/WatchTimeIcons'
 import HighlightBadge from '@/features/highlights/components/HighlightBadge'
 import LtxBadges from '@/features/ltx/components/LtxBadges'
 
-export default function JavCard(props) {
+function JavCard(props) {
   const {
     portrait = false,
     highSaturationTags = true,
@@ -135,6 +136,15 @@ export default function JavCard(props) {
     onTagClick,
     handleOpenEditor,
   } = model
+  const selectable = onToggleSelect && Number(item?.id) > 0
+  const handleCoverClick = (event, action) => {
+    if (selectable && (event.ctrlKey || event.metaKey)) {
+      event.stopPropagation()
+      if (!selectionDisabled) onToggleSelect(item)
+      return
+    }
+    action(event)
+  }
   const videoCount = Array.isArray(item?.videos) ? item.videos.length : 0
   const metadataTextClassName = portrait ? 'text-[11px] leading-4 tracking-tight' : 'text-xs'
   const fullDurationText = durationText || zh('时长未知', 'Unknown duration')
@@ -207,15 +217,15 @@ export default function JavCard(props) {
           <button
             type="button"
             className="jav-card-cover-action card-modal-trigger absolute inset-0 z-[1] cursor-pointer"
-            onClick={handleOpenDetail}
+            onClick={(event) => handleCoverClick(event, handleOpenDetail)}
             aria-label={zh(`查看 ${code || 'JAV'} 详情`, `View ${code || 'JAV'} details`)}
           />
           <div className="jav-card-cover-action card-hover-focus-visible pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-black/0 text-white opacity-0 transition-opacity group-hover:opacity-100">
             <button
-              onClick={handlePlay}
+              onClick={(event) => handleCoverClick(event, handlePlay)}
               disabled={!canPlay}
-              className={`card-modal-trigger pointer-events-auto rounded-full ${portrait ? 'p-2.5' : 'p-3'} ${
-                canPlay ? 'bg-black/60 hover:bg-black/80' : 'cursor-not-allowed bg-black/30'
+              className={`card-modal-trigger rounded-full ${portrait ? 'p-2.5' : 'p-3'} ${
+                canPlay ? 'pointer-events-auto bg-black/60 hover:bg-black/80' : 'bg-black/30'
               }`}
               aria-label={zh('播放', 'Play')}
               title={zh('播放', 'Play')}
@@ -321,38 +331,33 @@ export default function JavCard(props) {
                 ) : null}
               </span>
             </Tooltip>
-            {onToggleSelect && Number(item?.id) > 0 ? (
-              <Tooltip
-                title={checked ? zh('取消选择', 'Deselect') : zh('选择', 'Select')}
-                placement="top"
-                arrow
+            {selectable ? (
+              <button
+                type="button"
+                title={checked ? zh('取消选中', 'Deselect') : zh('选中', 'Select')}
+                role="checkbox"
+                aria-checked={checked}
+                aria-label={zh(`选择 ${code || item.title}`, `Select ${code || item.title}`)}
+                disabled={selectionDisabled}
+                onKeyDown={(event) => {
+                  if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
+                }}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onToggleSelect(item)
+                }}
+                className={`jav-card-cover-action card-hover-focus-visible flex ${coverSmallButtonSizeClassName} shrink-0 items-center justify-center rounded-full bg-black/65 shadow-lg shadow-black/40 transition hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-60 [@media(hover:none)]:opacity-100 ${
+                  checked
+                    ? 'text-sky-300 opacity-100'
+                    : 'text-white opacity-0 group-hover:opacity-100'
+                }`}
               >
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={checked}
-                  aria-label={zh(`选择 ${code || item.title}`, `Select ${code || item.title}`)}
-                  disabled={selectionDisabled}
-                  onKeyDown={(event) => {
-                    if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
-                  }}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onToggleSelect(item)
-                  }}
-                  className={`jav-card-cover-action card-hover-focus-visible flex ${coverSmallButtonSizeClassName} shrink-0 items-center justify-center rounded-full bg-black/65 shadow-lg shadow-black/40 transition hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-60 [@media(hover:none)]:opacity-100 ${
-                    checked
-                      ? 'text-sky-300 opacity-100'
-                      : 'text-white opacity-0 group-hover:opacity-100'
-                  }`}
-                >
-                  {checked ? (
-                    <CheckBoxRoundedIcon sx={{ fontSize: portrait ? 16 : 18 }} />
-                  ) : (
-                    <CheckBoxOutlineBlankRoundedIcon sx={{ fontSize: portrait ? 16 : 18 }} />
-                  )}
-                </button>
-              </Tooltip>
+                {checked ? (
+                  <CheckBoxRoundedIcon sx={{ fontSize: portrait ? 16 : 18 }} />
+                ) : (
+                  <CheckBoxOutlineBlankRoundedIcon sx={{ fontSize: portrait ? 16 : 18 }} />
+                )}
+              </button>
             ) : null}
           </div>
           {showExternalLinks && externalLinks.length > 0 ? (
@@ -400,16 +405,15 @@ export default function JavCard(props) {
               </div>
             </div>
           ) : null}
-          <Tooltip title={zh('编辑 JAV', 'Edit JAV')}>
-            <button
-              type="button"
-              className={`jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute top-2 z-10 flex ${coverButtonSizeClassName} items-center justify-center rounded-full bg-black/65 text-white opacity-0 shadow-lg shadow-black/40 transition hover:bg-black/80 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${portrait ? 'jav-card-portrait-cover-action jav-card-cover-edit right-[4.5rem]' : 'right-[5.5rem]'}`}
-              aria-label={zh('编辑 JAV', 'Edit JAV')}
-              onClick={handleOpenEditor}
-            >
-              <MovieEdit sx={{ fontSize: portrait ? 16 : 18 }} />
-            </button>
-          </Tooltip>
+          <button
+            title={zh('编辑 JAV 信息', 'Edit JAV info')}
+            type="button"
+            className={`jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute top-2 z-10 flex ${coverButtonSizeClassName} items-center justify-center rounded-full bg-black/65 text-white opacity-0 shadow-lg shadow-black/40 transition hover:bg-black/80 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${portrait ? 'jav-card-portrait-cover-action jav-card-cover-edit right-[4.5rem]' : 'right-[5.5rem]'}`}
+            aria-label={zh('编辑 JAV', 'Edit JAV')}
+            onClick={handleOpenEditor}
+          >
+            <MovieEdit sx={{ fontSize: portrait ? 16 : 18 }} />
+          </button>
           <button
             type="button"
             className={`jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute top-2 z-10 flex ${coverButtonSizeClassName} items-center justify-center rounded-full bg-black/65 text-white opacity-0 shadow-lg shadow-black/40 transition hover:bg-black/80 group-hover:opacity-100 ${portrait ? 'jav-card-portrait-cover-action jav-card-cover-tags right-10' : 'right-12'}`}
@@ -534,13 +538,7 @@ export default function JavCard(props) {
                       {codeText}
                     </span>
                   ) : null}
-                  {item?.is_uncensored === true ? (
-                    <span
-                      className={`whitespace-nowrap rounded bg-rose-100 px-1 py-1 font-medium leading-none text-rose-700 [text-box:trim-both_cap_alphabetic] dark:bg-rose-900 dark:text-rose-300 ${portrait ? 'text-[10px]' : 'text-[12px]'}`}
-                    >
-                      {zh('无码', 'Uncensored')}
-                    </span>
-                  ) : null}
+                  {item?.is_uncensored === true ? <UncensoredBadge portrait={portrait} /> : null}
                   {videoCount > 1 ? (
                     <span
                       role="img"
@@ -768,3 +766,5 @@ export default function JavCard(props) {
     </>
   )
 }
+
+export default memo(JavCard)

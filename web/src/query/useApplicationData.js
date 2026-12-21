@@ -1,26 +1,16 @@
 import { useStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useEffect } from 'react'
+import { directoryScopeKey } from '@/query/listQueries'
 import useWatchedTimeSync from '@/query/useWatchedTimeSync'
 import useHighlightSync from '@/features/highlights/hooks/useHighlightSync'
+import { isDirectoryScanning } from '@/features/directories/scanStatus'
 
-export default function useApplicationData() {
+export default function useApplicationData(settingsOpen) {
   useWatchedTimeSync()
   useHighlightSync()
-  const {
-    directories,
-    selectedDirectoryId,
-    videoSubdirectory,
-    loadConfig,
-    loadDirectories,
-    loadTags,
-    loadJavTags,
-    videoHideJav,
-  } = useStore(
+  const { loadConfig, loadDirectories, loadTags, loadJavTags, videoHideJav } = useStore(
     useShallow((state) => ({
-      directories: state.directories,
-      selectedDirectoryId: state.selectedDirectoryId,
-      videoSubdirectory: state.videoSubdirectory,
       loadConfig: state.loadConfig,
       loadDirectories: state.loadDirectories,
       loadTags: state.loadTags,
@@ -30,17 +20,13 @@ export default function useApplicationData() {
   )
   const [configLoaded, setConfigLoaded] = useState(false)
 
-  const directoryStateKey = useMemo(
-    () =>
-      [
-        `selected:${selectedDirectoryId || 0}`,
-        `subdirectory:${videoSubdirectory || ''}`,
-        ...directories
-          .filter((directory) => !directory?.is_delete)
-          .map((directory) => `${directory.id}:${directory.enabled !== false ? '1' : '0'}`),
-      ].join(','),
-    [directories, selectedDirectoryId, videoSubdirectory]
-  )
+  // Only scope changes and transitions between idle and scanning affect the app shell.
+  // The selected directory and subdirectory scope tag counts as well.
+  const scopeKey = useStore(directoryScopeKey)
+  const selectedDirectoryId = useStore((state) => state.selectedDirectoryId)
+  const videoSubdirectory = useStore((state) => state.videoSubdirectory)
+  const directoryStateKey = `${scopeKey}|selected:${selectedDirectoryId || 0}|subdirectory:${videoSubdirectory || ''}`
+  const scanning = useStore((state) => state.directories.some(isDirectoryScanning))
 
   useEffect(() => {
     let mounted = true
@@ -53,8 +39,25 @@ export default function useApplicationData() {
   }, [loadConfig])
 
   useEffect(() => {
-    loadDirectories()
-  }, [loadDirectories])
+    if (!settingsOpen) loadDirectories()
+  }, [loadDirectories, settingsOpen])
+
+  const refreshInterval = scanning ? 1000 : 15000
+  useEffect(() => {
+    // DirectoryManager handles refreshes while settings are open and pauses
+    // them during scrape details. Poll slowly when idle to discover scheduled scans.
+    if (settingsOpen) return undefined
+    let cancelled = false
+    const refresh = async () => {
+      await loadDirectories()
+      if (!cancelled) timer = window.setTimeout(refresh, refreshInterval)
+    }
+    let timer = window.setTimeout(refresh, refreshInterval)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [loadDirectories, refreshInterval, settingsOpen])
 
   useEffect(() => {
     loadTags({ skipUnchanged: true })

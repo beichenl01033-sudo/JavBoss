@@ -26,9 +26,9 @@ func TestResolveJavByCodes(t *testing.T) {
 	sixth := attempt{ProviderAvsox, "123456_001"}
 	seventh := attempt{ProviderJavBus, "123456_002"}
 	eighth := attempt{ProviderAvsox, "123456_002"}
-	fc2 := attempt{ProviderAvsox, "FC2-PPV-1234567"}
-	fc2Fallback := attempt{ProviderJPHoo, fc2.code}
-	all := []attempt{first, second, third, fourth, fifth, sixth, seventh, eighth, fc2, fc2Fallback}
+	fc2 := attempt{ProviderAirAV, "FC2-PPV-1234567"}
+	fc2Fallback := attempt{ProviderAvsox, fc2.code}
+	all := []attempt{first, second, third, fourth, fifth, sixth, seventh, eighth, fc2, {ProviderFreeJavBT, fc2.code}, fc2Fallback}
 	backupAvmoo := attempt{ProviderAvmoo, "GANA-001"}
 	backupJavDB := attempt{ProviderJavDB, "STARS-001"}
 	// STARS already tried AvMoo as a primary site, so the backup pass skips it.
@@ -60,7 +60,7 @@ func TestResolveJavByCodes(t *testing.T) {
 			var calls []attempt
 			providers := make(map[Provider]any)
 			want := &JavInfo{Code: tc.hit.code, Provider: tc.hit.provider, Title: "matched"}
-			for _, provider := range []Provider{ProviderJavMenu, ProviderJavBus, ProviderAvmoo, ProviderAvsox, ProviderJPHoo, ProviderJavDB} {
+			for _, provider := range []Provider{ProviderJavMenu, ProviderJavBus, ProviderAvmoo, ProviderAirAV, ProviderFreeJavBT, ProviderAvsox, ProviderJavDB} {
 				providers[provider] = movieLookupFunc(func(ctx context.Context, code string) (*JavInfo, error) {
 					call := attempt{provider, code}
 					calls = append(calls, call)
@@ -268,10 +268,10 @@ func TestProvidersForCode(t *testing.T) {
 		want  []Provider
 	}{
 		{
-			name:  "fc2 tries avsox before jphoo",
+			name:  "fc2 provider order",
 			group: fc2Group,
 			code:  "FC2-PPV-123",
-			want:  []Provider{ProviderAvsox, ProviderJPHoo},
+			want:  []Provider{ProviderAirAV, ProviderFreeJavBT, ProviderAvsox},
 		},
 		{
 			name:  "uncensored ignores censored prefix rules",
@@ -304,7 +304,71 @@ func TestProvidersForCode(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := providersForCode(tt.code, tt.group)
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("providersForCode(%q, %d) = %#v, want %#v", tt.code, tt.group, got, tt.want)
+				t.Fatalf("providersForCode(%q, %q) = %#v, want %#v", tt.code, tt.group, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestResolveJavByCodesReportsLookupRules(t *testing.T) {
+	const code = "FUN-2048"
+	uncensored := true
+	for _, test := range []struct {
+		name   string
+		result *JavInfo
+		err    error
+		want   []Attempt
+	}{
+		{
+			name: "same code in two groups reuses cached miss",
+			err:  ErrNotFound,
+			want: []Attempt{
+				{Provider: "javbus", Code: code, CodeGroup: "censored", Status: "not_found"},
+				{Provider: "javbus", Code: code, CodeGroup: "uncensored", Status: "not_found", Cached: true},
+				{Provider: "avsox", Code: code, CodeGroup: "uncensored", Status: "failed"},
+				{Provider: "airav", Code: "FC2-PPV-1234567", CodeGroup: "fc2", Status: "success"},
+			},
+		},
+		{
+			name:   "uncensored result accepted only after switching rules",
+			result: &JavInfo{Code: code, IsUncensored: &uncensored},
+			want: []Attempt{
+				{Provider: "javbus", Code: code, CodeGroup: "censored", Status: "type_mismatch"},
+				{Provider: "javbus", Code: code, CodeGroup: "uncensored", Status: "success", Cached: true},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := NewMetadataClient(map[Provider]any{
+				ProviderJavBus: movieLookupFunc(func(context.Context, string) (*JavInfo, error) {
+					return test.result, test.err
+				}),
+				ProviderAvsox: movieLookupFunc(func(context.Context, string) (*JavInfo, error) {
+					return nil, errors.New("request failed")
+				}),
+				ProviderAirAV: movieLookupFunc(func(_ context.Context, code string) (*JavInfo, error) {
+					return &JavInfo{Code: code}, nil
+				}),
+			}, newMemoryLookupCache())
+			var events []Attempt
+			ctx := WithObserver(t.Context(), func(event Attempt) {
+				event.Duration = 0
+				events = append(events, event)
+			})
+			_, err := client.ResolveJavByCodes(ctx, util.JavCodeCandidates{
+				Censored: []string{code}, Uncensored: []string{code}, FC2: []string{"FC2-PPV-1234567"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want []Attempt
+			for _, attempt := range test.want {
+				started := attempt
+				started.Status, started.Cached = "running", false
+				want = append(want, started, attempt)
+			}
+			if !reflect.DeepEqual(events, want) {
+				t.Fatalf("events = %+v, want %+v", events, want)
 			}
 		})
 	}

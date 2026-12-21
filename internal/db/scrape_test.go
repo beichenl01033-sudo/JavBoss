@@ -1,0 +1,367 @@
+package db
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+
+	"gorm.io/gorm"
+	"javboss/internal/models"
+)
+
+func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
+	conn := openTestDB(newTestDependencies(), t)
+	store := NewStore(conn)
+	ctx := t.Context()
+	dirs := []models.Directory{{Path: "/one", LastScanID: 1, ScrapeStatus: "partial"}, {Path: "/two", LastScanID: 2}}
+	movie := models.Jav{Code: "ABC-001"}
+	videos := []models.Video{{Fingerprint: "first"}, {Fingerprint: "second"}}
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range []any{&dirs, &movie, &videos} {
+		check(conn.Create(r).Error)
+	}
+	var rows []models.JavScrapeFileTask
+	for i, dir := range dirs {
+		loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: videos[0].ID, RelativePath: "ABC-001.mp4"}
+		check(conn.Create(&loc).Error)
+		row := models.JavScrapeFileTask{DirectoryID: dir.ID, ScanID: dir.LastScanID, Sequence: 1, LocationID: loc.ID, JavID: movie.ID, Status: "success", Finished: int64(i + 1), Steps: []models.JavScrapeStep{{Name: "link", Status: "success"}}}
+		check(store.QueueScrape(&row))
+		rows = append(rows, row)
+	}
+	check(conn.Model(&dirs[0]).UpdateColumn("is_delete", nil).Error)
+	for _, status := range []string{"partial", "running", "pending", "success"} {
+		job := models.JavScrapeMovieTask{JavID: movie.ID, Code: movie.Code, Status: status, Started: 10, Steps: []models.JavScrapeStep{{Name: "series", Status: status}}}
+		check(store.SaveMovieTask(&job))
+		want := status
+		visibleSteps := 2
+		if status == "running" || status == "pending" {
+			// 同一影片重试时，已完成的文件不跟随它重新排队。
+			want = "success"
+			visibleSteps = 1
+		}
+		page, err := store.ScrapePage(ctx, 0, want, "", 0)
+		check(err)
+		if page.Total != 2 || page.Counts[want] != 2 {
+			t.Fatalf("shared status %+v", page)
+		}
+		directory, err := store.ScrapePage(ctx, dirs[0].ID, "", "", 0)
+		check(err)
+		if directory.Scan.Status != "completed" || directory.Counts[want] != 1 {
+			t.Fatalf("scan status %q, counts %v", directory.Scan.Status, directory.Counts)
+		}
+		files, err := store.VideoScrapes(ctx, videos[0].ID)
+		check(err)
+		wantRetry := status != "running" && status != "pending"
+		for _, item := range append(page.Tasks, files...) {
+			if item.CanRetry != wantRetry {
+				t.Fatalf("movie %s: can_retry=%v", status, item.CanRetry)
+			}
+		}
+		for _, row := range rows {
+			d, err := store.ScrapeDetail(ctx, row.ID)
+			check(err)
+			if d.CanRetry != wantRetry || d.Status != want || d.Finished != row.Finished || len(d.Steps) != visibleSteps || (visibleSteps == 2 && d.Steps[1].Status != status) || d.FileStepCount != 1 {
+				t.Fatalf("detail %+v", d)
+			}
+			if status == "running" || status == "pending" {
+				if _, err := store.ClaimScrape(ctx, row.ID); !errors.Is(err, ErrScrapeBusy) {
+					t.Fatalf("duplicate retry %v", err)
+				}
+				if _, err := store.ClaimVideoScrape(ctx, videos[0].ID, row.LocationID, 99); !errors.Is(err, ErrScrapeBusy) {
+					t.Fatalf("duplicate video scrape %v", err)
+				}
+			}
+		}
+	}
+	check(store.SaveScan(ScrapeScan{ID: 3, DirectoryID: dirs[0].ID, Status: "running"}))
+	page, err := store.ScrapePage(ctx, 0, "", "", 0)
+	check(err)
+	files, err := store.VideoScrapes(ctx, videos[0].ID)
+	check(err)
+	if page.Total != 1 || len(files) != 2 {
+		t.Fatalf("page %+v files %+v", page, files)
+	}
+	check(conn.Model(&dirs[1]).UpdateColumn("is_delete", true).Error)
+	page, err = store.ScrapePage(ctx, 0, "", "", 0)
+	check(err)
+	if page.Total != 0 {
+		t.Fatalf("deleted directory still visible: %+v", page)
+	}
+	check(conn.Model(&models.VideoLocation{}).Where("id=?", rows[0].LocationID).Update("video_id", videos[1].ID).Error)
+	check(conn.Delete(&models.VideoLocation{}, rows[1].LocationID).Error)
+	for _, row := range rows {
+		if _, err := store.ScrapeDetail(ctx, row.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+			t.Fatalf("stale file %v", err)
+		}
+	}
+}
+
+func TestScrapeFileQueueAndSharedMovieProgress(t *testing.T) {
+	conn := openTestDB(newTestDependencies(), t)
+	store := NewStore(conn)
+	dir := models.Directory{Path: "/queue", LastScanID: 1}
+	video := models.Video{Fingerprint: "queue"}
+	movie := models.Jav{Code: "TEST-001"}
+	for _, record := range []any{&dir, &video, &movie} {
+		if err := conn.Create(record).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, RelativePath: "TEST-001.mp4"}
+	if err := conn.Create(&loc).Error; err != nil {
+		t.Fatal(err)
+	}
+	file := models.JavScrapeFileTask{LocationID: loc.ID, DirectoryID: dir.ID, ScanID: dir.LastScanID, JavID: movie.ID,
+		Steps: []models.JavScrapeStep{{Name: "link", Status: "success"}}}
+	cover := models.JavScrapeStep{Name: "cover", Status: "success"}
+	activeCover := []models.JavScrapeStep{{Name: "cover", Status: "running"}}
+	activeSeries := []models.JavScrapeStep{cover, {Name: "series", Status: "running"}}
+	for _, tc := range []struct {
+		name, fileStatus, movieStatus string
+		steps                         []models.JavScrapeStep
+		wantStatus, current           string
+		visible                       int
+	}{
+		{"cover queued", "pending_cover", "running", activeSeries, "pending_cover", "", 1},
+		{"scrape queued", "pending_scrape", "running", activeSeries, "pending_scrape", "", 1},
+		{"link active", "scraping", "running", activeSeries, "running", "link", 1},
+		{"cover started", "downloading_cover", "running", activeCover, "running", "cover", 2},
+		{"metadata queued", "pending_enrichment", "running", activeSeries, "pending_enrichment", "", 2},
+		{"cover reused", "downloading_cover", "running", activeSeries, "running", "cover", 2},
+		{"metadata started", "enriching", "running", activeSeries, "running", "series", 3},
+		{"metadata reused", "enriching", "success", []models.JavScrapeStep{cover, {Name: "series", Status: "success"}}, "running", "", 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file.Status = tc.fileStatus
+			if err := store.QueueScrape(&file); err != nil {
+				t.Fatal(err)
+			}
+			job := models.JavScrapeMovieTask{JavID: movie.ID, Status: tc.movieStatus, Steps: tc.steps}
+			if err := store.SaveMovieTask(&job); err != nil {
+				t.Fatal(err)
+			}
+			detail, err := store.ScrapeDetail(t.Context(), file.ID)
+			if err != nil || detail.CanRetry || detail.FileStatus != tc.fileStatus || detail.Status != tc.wantStatus || detail.Current != tc.current || len(detail.Steps) != tc.visible {
+				t.Fatalf("detail=%+v err=%v", detail, err)
+			}
+			files, err := store.VideoScrapes(t.Context(), video.ID)
+			if err != nil || len(files) != 1 || files[0].Status != tc.wantStatus || files[0].Current != tc.current {
+				t.Fatalf("files=%+v err=%v", files, err)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		link, stage, status string
+		visible             int
+	}{
+		{"link", "", "canceled", 1},
+		{"existing_link", models.MovieStageCover, "canceled", 2},
+		{"replace_link", models.MovieStageEnrichment, "canceled", 3},
+		{"link", models.MovieStageCover, "failed", 2},
+		{"link", models.MovieStageEnrichment, models.ScrapeEnriching, 3},
+	} {
+		t.Run(tc.link+"/"+tc.stage+"/"+tc.status, func(t *testing.T) {
+			ctx := t.Context()
+			file.Status, file.Finished = tc.status, 10
+			file.Steps = []models.JavScrapeStep{{Name: tc.link, Status: "success", Data: map[string]any{"code": movie.Code}}}
+			if tc.stage != "" {
+				file.SetMovieStage(tc.stage)
+			}
+			recovering := tc.status == models.ScrapeEnriching
+			if recovering {
+				file.Finished = 0
+			}
+			if err := store.QueueScrape(&file); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.SaveMovieTask(&models.JavScrapeMovieTask{JavID: movie.ID, Started: 1, Status: "running", Steps: activeSeries}); err != nil {
+				t.Fatal(err)
+			}
+			want := tc.status
+			if recovering {
+				if err := store.RecoverScrapes(ctx); err != nil {
+					t.Fatal(err)
+				}
+				want = "canceled"
+			}
+			detail, err := store.ScrapeDetail(ctx, file.ID)
+			if err != nil || detail.Status != want || detail.Current != "" || detail.CanRetry != recovering ||
+				detail.FileStepCount != 1 || len(detail.Steps) != tc.visible ||
+				(detail.JobStarted > 0) != (tc.stage != "") || detail.Steps[0].Data["code"] != movie.Code {
+				t.Fatalf("detail=%+v err=%v", detail, err)
+			}
+			if recovering {
+				if detail.Steps[2].Status != "canceled" {
+					t.Fatalf("recovered steps=%+v", detail.Steps)
+				}
+				retry, err := store.ClaimScrape(ctx, file.ID)
+				if err != nil || retry.MovieStage() != "" || len(retry.Steps) != 0 {
+					t.Fatalf("retry=%+v err=%v", retry, err)
+				}
+			}
+		})
+	}
+}
+
+func TestScrapePaginationUsesCurrentScanSequence(t *testing.T) {
+	conn := openTestDB(newTestDependencies(), t)
+	store := NewStore(conn)
+	dir := models.Directory{Path: "/one", LastScanID: 2}
+	video := models.Video{Fingerprint: "one"}
+	for _, r := range []any{&dir, &video} {
+		if err := conn.Create(r).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := int64(51); i > 0; i-- {
+		loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, RelativePath: fmt.Sprintf("%d.mp4", i)}
+		if err := conn.Create(&loc).Error; err != nil {
+			t.Fatal(err)
+		}
+		old := models.JavScrapeFileTask{LocationID: loc.ID, DirectoryID: dir.ID, ScanID: 1, Sequence: 52 - i, Status: "failed", Finished: 1}
+		if err := store.QueueScrape(&old); err != nil {
+			t.Fatal(err)
+		}
+		current := models.JavScrapeFileTask{LocationID: loc.ID, DirectoryID: dir.ID, ScanID: 2, Sequence: i, Status: "pending_scrape"}
+		if i == 1 {
+			current.JavID = 5
+			current.Status = "pending_cover"
+		} else if i == 2 {
+			current.JavID = 6
+			current.Status = "pending_enrichment"
+		}
+		if err := store.QueueScrape(&current); err != nil || current.ID != old.ID {
+			t.Fatalf("upsert %v %+v", err, current)
+		}
+		if err := store.SaveFileTask(&old); !errors.Is(err, context.Canceled) {
+			t.Fatalf("stale update %v", err)
+		}
+	}
+	if err := conn.Model(&models.JavScrapeFileTask{}).Where("directory_id=? AND sequence=51", dir.ID).Update("status", "failed").Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		status, query string
+		want          int64
+	}{
+		{"pending_scrape", "", 48},
+		{"pending_cover", "", 1},
+		{"pending_enrichment", "", 1},
+		{"failed", "", 1},
+		{"success", "", 0},
+		{"", "51.mp4", 1},
+		{"pending_scrape", "51.mp4", 0},
+	} {
+		page, err := store.ScrapePage(t.Context(), dir.ID, tc.status, tc.query, 0)
+		if err != nil || page.Total != tc.want || int64(len(page.Tasks)) != tc.want || page.Counts["pending_scrape"] != 48 || page.Counts["pending_cover"] != 1 || page.Counts["pending_enrichment"] != 1 || page.Counts["failed"] != 1 {
+			t.Fatalf("filter %+v: total %d, rows %d, counts %v, err %v", tc, page.Total, len(page.Tasks), page.Counts, err)
+		}
+	}
+	for _, offset := range []int{0, 50} {
+		page, err := store.ScrapePage(t.Context(), dir.ID, "", "", offset)
+		if err != nil || page.Total != 51 || len(page.Tasks) != min(50, 51-offset) {
+			t.Fatalf("page %+v %v", page, err)
+		}
+		for i, row := range page.Tasks {
+			if row.Sequence != int64(offset+i+1) {
+				t.Fatalf("sequence %d at %d", row.Sequence, offset+i)
+			}
+		}
+	}
+}
+
+func TestDirectoryScanLifecycle(t *testing.T) {
+	conn := openTestDB(newTestDependencies(), t)
+	store := NewStore(conn)
+	dir := models.Directory{Path: "/test"}
+	if err := conn.Create(&dir).Error; err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	read := func() *ScrapeScan {
+		t.Helper()
+		p, err := store.ScrapePage(ctx, dir.ID, "", "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Scan
+	}
+	if got := read(); got != nil && got.ID != 0 {
+		t.Fatal("unscanned directory has a scan")
+	}
+	for i, tc := range []struct {
+		status, message string
+		recover         bool
+	}{
+		{"failed", "read failure", false},
+		{"canceled", "", false},
+		{"canceled", "", true},
+		{"completed", "", false},
+	} {
+		scan := ScrapeScan{ID: int64(i + 1), DirectoryID: dir.ID, Started: 10, Status: "running"}
+		if err := store.SaveScan(scan); err != nil {
+			t.Fatal(err)
+		}
+		if got := read(); got.Status != "running" || got.Error != "" {
+			t.Fatalf("start: %+v", got)
+		}
+		if tc.recover {
+			if err := store.RecoverScrapes(ctx); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			scan.Status, scan.Error, scan.Finished = tc.status, tc.message, 20
+			if err := store.SaveScan(scan); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := read(); got.Status != tc.status || got.Error != tc.message || got.Finished == 0 {
+			t.Fatalf("want %+v, got %+v", tc, got)
+		}
+	}
+}
+
+func TestLinkScanSeries(t *testing.T) {
+	conn := openTestDB(newTestDependencies(), t)
+	store := NewStore(conn)
+	studio := models.JavStudio{Name: "Studio"}
+	other := models.JavStudio{Name: "Other"}
+	series := models.JavSeries{Name: "Regular"}
+	for _, row := range []any{&studio, &other, &series} {
+		if err := conn.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		code             string
+		studio, seriesID *int64
+		wantLink         bool
+	}{
+		{"ABC-001", &studio.ID, nil, false},
+		{"ABC-002", nil, &series.ID, false},
+		{"ABC-003", &studio.ID, &series.ID, true},
+		{"ABC-004", &other.ID, &series.ID, false},
+	} {
+		movie := models.Jav{Code: tc.code, StudioID: tc.studio, SeriesID: tc.seriesID}
+		if err := conn.Create(&movie).Error; err != nil {
+			t.Fatal(err)
+		}
+		link, err := store.LinkScanSeries(t.Context(), movie.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (link != nil) != tc.wantLink || link != nil && (link.Studio != studio.Name || link.Name != series.Name) {
+			t.Fatalf("%s: linked %+v, want link %t", tc.code, link, tc.wantLink)
+		}
+	}
+	var count int64
+	if err := conn.Model(&models.JavSeries{}).Where("studio_id=?", studio.ID).Count(&count).Error; err != nil || count != 1 {
+		t.Fatalf("existing studio links changed: count %d, err %v", count, err)
+	}
+}

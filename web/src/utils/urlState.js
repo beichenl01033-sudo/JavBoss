@@ -1,6 +1,7 @@
 import {
   createDefaultIdolProfileFilters,
   IDOL_PROFILE_FILTER_DEFINITIONS,
+  UNKNOWN_SERIES_ID,
   normalizeIdolProfileFilters,
   normalizeIdolSort,
   normalizeJavSort,
@@ -9,6 +10,11 @@ import {
 } from '@/constants/jav'
 import { normalizeVideoSort } from '@/constants/video'
 import { ltxQuery, appendLtxParams } from '@/features/ltx/filters'
+
+function movieTypeForTab(tab, value) {
+  if (tab === 'studio') return ['censored', 'uncensored'].includes(value) ? value : ''
+  return tab === 'list' ? normalizeJavMovieType(value) : ''
+}
 
 const RANDOM_SEED_MAX = 2147483646
 
@@ -130,12 +136,15 @@ export const parseUrlState = (searchString = window.location.search, options = {
     tagIds: parseIds(sp.get('tag_ids')),
     studioId: sp.get('studio_unknown') === '1' ? 0 : parseNonNegativeInt(sp.get('studio_id')),
     studioName: (sp.get('studio_name') || '').trim(),
-    seriesId: parsePositiveInt(sp.get('series_id')),
+    seriesId:
+      sp.get('series_id') === String(UNKNOWN_SERIES_ID)
+        ? UNKNOWN_SERIES_ID
+        : parseNonNegativeInt(sp.get('series_id')),
     seriesName: (sp.get('series_name') || '').trim(),
     prefix: parseJavPrefix(sp.get('prefix')),
     soloOnly: sp.get('solo') === '1',
     actorCounts: normalizeJavActorCounts((sp.get('actor_counts') || '').split(',')),
-    movieType: normalizeJavMovieType(sp.get('movie_type')),
+    movieType: movieTypeForTab(javTab, sp.get('movie_type')),
     favoriteRatingEnabled,
     favoriteRatingMin: favoriteRatingEnabled ? favoriteRatingMin : 0.5,
     favoriteRatingMax: favoriteRatingEnabled ? favoriteRatingMax : 5,
@@ -199,16 +208,15 @@ export const buildUrlFromState = (state, basePath = window.location.pathname) =>
       sp.set('studio_id', String(state.jav.studioId))
       if (state.jav.studioName) sp.set('studio_name', state.jav.studioName)
     }
-    if (state.jav.tab === 'list' && state.jav.seriesId) {
+    if (state.jav.tab === 'list' && state.jav.seriesId != null) {
       sp.set('series_id', String(state.jav.seriesId))
       if (state.jav.seriesName) sp.set('series_name', state.jav.seriesName)
     }
     if (state.jav.tab === 'list' && state.jav.prefix) {
       sp.set('prefix', state.jav.prefix)
     }
-    if (state.jav.tab === 'list' && state.jav.movieType) {
-      sp.set('movie_type', normalizeJavMovieType(state.jav.movieType))
-    }
+    const movieType = movieTypeForTab(state.jav.tab, state.jav.movieType)
+    if (movieType) sp.set('movie_type', movieType)
     if (state.jav.tab === 'list' && state.jav.actorCounts?.length) {
       sp.set('actor_counts', normalizeJavActorCounts(state.jav.actorCounts).join(','))
     } else if (state.jav.tab === 'list' && state.jav.soloOnly) {

@@ -153,7 +153,7 @@ test(
       await evaluate(
         `getComputedStyle(document.querySelector('button[aria-label="Selection menu"]')).color`
       ),
-      'rgb(59, 130, 246)'
+      'rgb(147, 197, 253)'
     )
     await evaluate(`document.querySelector('button[aria-label="Selection menu"]').click()`)
     await waitFor(`document.querySelector('[role="menu"]')`)
@@ -291,9 +291,10 @@ test(
       source: `localStorage.setItem('javboss.theme', 'dark')`,
     })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
-    await waitFor(`document.querySelector('.pagination-sort-caret')`)
-    const activeTab = `document.querySelector('.side-tabs__button--active')`
-    await waitFor(`getComputedStyle(${activeTab}).backgroundColor === 'rgb(30, 58, 95)'`)
+    const activeTab = `document.querySelector('aside button[aria-label="JAV"][aria-current="page"]')`
+    await waitFor(
+      `document.querySelector('.pagination-sort-caret') && ${activeTab} && getComputedStyle(${activeTab}).backgroundColor === 'rgb(30, 58, 95)'`
+    )
     assert.equal(
       await evaluate(`getComputedStyle(${activeTab}).backgroundColor`),
       'rgb(30, 58, 95)'
@@ -447,9 +448,12 @@ test(
     for (const label of ['Basic Settings', 'Web Player', 'Shortcuts']) {
       await waitFor(button(label))
       await evaluate(`${button(label)}.click()`)
-      await waitFor(`getComputedStyle(${button(label)}).backgroundColor === 'rgb(30, 58, 95)'`)
+      await waitFor(`${button(label)}.getAttribute('aria-selected') === 'true'`)
       assert.equal(await evaluate(`getComputedStyle(${button(label)}).color`), 'rgb(147, 197, 253)')
     }
+    assert.equal(await evaluate(`Boolean(${button('AI Translation')})`), false)
+    await evaluate(`${button('Tools')}.click()`)
+    await waitFor(`${button('AI Translation')}?.getAttribute('role') === 'tab'`)
     await evaluate(`${button('AI Translation')}.click()`)
     const section = `document.querySelector('[aria-labelledby="translation-service-heading"]')`
     await waitFor(`${section}?.querySelector('input[type="password"]')`)

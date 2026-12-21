@@ -119,7 +119,7 @@ func TestLtxFiltersFilesWorksAndEntities(t *testing.T) {
 			if err != nil || options.Total != tc.works {
 				t.Fatalf("options %#v: %v", options, err)
 			}
-			studios, _, err := deps.store.ListJavStudiosInSubdirectory(ctx, "", 20, 0, scope, 0, "", tc.filter)
+			studios, _, err := deps.store.ListJavStudiosInSubdirectory(ctx, "", "", 20, 0, scope, 0, "", tc.filter)
 			if err != nil || (tc.works > 0 && (len(studios) != 1 || studios[0].WorkCount != tc.works)) || (tc.works == 0 && len(studios) != 0) {
 				t.Fatalf("studios %+v: %v", studios, err)
 			}

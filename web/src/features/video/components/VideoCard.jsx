@@ -1,5 +1,5 @@
 import Tooltip from '@/shared/ui/Tooltip'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { Popover } from '@mui/material'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline'
@@ -29,7 +29,7 @@ import { hasLtxFilename } from '@/features/ltx/model'
 const coverButtonClassName =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/70 text-white shadow-lg shadow-black/60 hover:bg-black/85 disabled:cursor-not-allowed disabled:opacity-40'
 
-export default function VideoCard({
+function VideoCard({
   video: originalVideo,
   checked,
   onToggle,
@@ -88,7 +88,6 @@ export default function VideoCard({
   const canOpen = Boolean(directoryPath && videoPath)
   const inputId = `check-${video?.location_id || video.id}`
   const javCode = String(video?.jav?.code || video?.locations?.[0]?.jav?.code || '').trim()
-  const hasScrapeOverride = Boolean(String(video?.jav_scrape_override || '').trim())
   const canOpenFile = Boolean(onOpenFile)
   const canRevealFile = Boolean(onRevealFile)
   const thumbnailVersion = encodeURIComponent(
@@ -106,6 +105,16 @@ export default function VideoCard({
       if (state.viewMode !== 'video') state.setViewMode('video')
       state.setVideoDirectoryFilter({ directory_id: directoryId, path: relativeDirectoryPath })
     })
+  }
+
+  // Intercept the shortcut before playback. Other controls keep their native clicks.
+  const handleSelectionShortcut = (event) => {
+    if (!showSelection || !onToggle || !(event.ctrlKey || event.metaKey)) return
+    if (!event.currentTarget.contains(event.target)) return
+    const control = event.target.closest('a, button, input')
+    if (control && !control.hasAttribute('data-video-play')) return
+    event.stopPropagation()
+    onToggle(video)
   }
 
   const handleOpenFile = async (event) => {
@@ -165,6 +174,7 @@ export default function VideoCard({
 
   return (
     <div
+      onClickCapture={handleSelectionShortcut}
       className={`video-card relative flex flex-col overflow-hidden rounded-lg border bg-white shadow transition-all dark:bg-ui-surface ${
         checked
           ? 'border-sky-400 ring-2 ring-sky-200 dark:border-sky-400 dark:ring-sky-800'
@@ -178,7 +188,7 @@ export default function VideoCard({
               id={inputId}
               type="checkbox"
               checked={checked}
-              onChange={onToggle}
+              onChange={() => onToggle(video)}
               className="video-select-check"
               onClick={(e) => e.stopPropagation()}
               onPointerUp={(e) => {
@@ -222,7 +232,7 @@ export default function VideoCard({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation()
-                  onOpenTagPicker()
+                  onOpenTagPicker(video.id)
                 }}
                 aria-label={zh('修改标签', 'Edit tags')}
                 className={coverButtonClassName}
@@ -273,17 +283,14 @@ export default function VideoCard({
               <MovieEdit className="h-4 w-4" fontSize="inherit" />
             </button>
           </Tooltip>
-          <Tooltip title={zh('刮削设置', 'Scrape settings')}>
+          <Tooltip title={zh('视频刮削', 'Video scrape')}>
             <button
               type="button"
               onClick={handleOpenScrapeSettings}
-              aria-label={zh('刮削设置', 'Scrape settings')}
+              aria-label={zh('视频刮削', 'Video scrape')}
               className={coverButtonClassName}
             >
-              <ManageSearchIcon
-                className={`h-4 w-4 ${hasScrapeOverride ? 'text-blue-300' : ''}`}
-                fontSize="inherit"
-              />
+              <ManageSearchIcon className="h-4 w-4" fontSize="inherit" />
             </button>
           </Tooltip>
         </div>
@@ -299,6 +306,7 @@ export default function VideoCard({
               e.currentTarget.blur()
             }}
             className="pointer-events-auto rounded-full bg-black/60 p-2.5 hover:bg-black/80"
+            data-video-play
             aria-label={zh('播放', 'Play')}
             title={zh('播放', 'Play')}
           >
@@ -430,3 +438,5 @@ export default function VideoCard({
     </div>
   )
 }
+
+export default memo(VideoCard)

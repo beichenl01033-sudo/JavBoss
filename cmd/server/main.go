@@ -224,6 +224,11 @@ func run() int {
 	dataDir := filepath.Dir(cfg.DatabasePath)
 	ffmpeg.Init(ctx, baseDir)
 
+	if err := store.RecoverScrapes(ctx); err != nil {
+		logger.Printf("recover scrape tasks: %v", err)
+		return 1
+	}
+
 	directory.Init(ctx, cfg.JavCoverDir)
 	translation.Init(ctx)
 	defer func() {
@@ -242,7 +247,7 @@ func run() int {
 
 	screenshot.Start(ctx, dataDir)
 	preview.Start(ctx, filepath.Join(dataDir, "cache", "previews"))
-	cover.Start(ctx, cfg.JavCoverDir, store.GetJavCoverMetadata)
+	cover.Init(cfg.JavCoverDir, store.GetJavCoverMetadata)
 	stream.Start(ctx, filepath.Join(dataDir, "cache", "streams"))
 	go func() {
 		timer := time.NewTimer(5 * time.Second)
@@ -254,12 +259,6 @@ func run() int {
 		case <-timer.C:
 			directory.StartAutomaticDirectoryScanScheduler(ctx, 30*time.Second)
 			download.Start(ctx)
-			enrichment.StartCensoredStudioEnrichment(ctx, time.Minute)
-			enrichment.StartCensoredSeriesEnrichment(ctx, time.Minute)
-			enrichment.StartCensoredIdolEnrichment(ctx, time.Minute)
-			enrichment.StartUncensoredStudioEnrichment(ctx, time.Minute)
-			enrichment.StartUncensoredSeriesEnrichment(ctx, time.Minute)
-			enrichment.StartUncensoredIdolEnrichment(ctx, time.Minute)
 			enrichment.StartIdolProfileEnrichment(ctx, time.Minute)
 			enrichment.StartIdolAvatarEnrichment(ctx, time.Minute)
 		}

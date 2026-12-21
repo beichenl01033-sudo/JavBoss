@@ -2,6 +2,16 @@ import { fetchLibraryMutation } from '@/query/libraryInvalidation'
 import { apiFetch, apiError, jsonHeaders } from '@/api/client'
 import { appendLtxParams } from '@/features/ltx/filters'
 
+export async function updateVideoScrapeSettingsBatch(ids, mode) {
+  const res = await fetchLibraryMutation('/videos/jav-scrape', {
+    method: 'PATCH',
+    headers: jsonHeaders,
+    body: JSON.stringify({ ids, mode }),
+  })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}
+
 export async function fetchVideos({
   ltxLocal = '',
   ltxCatalog = '',
@@ -194,6 +204,16 @@ export async function renameVideoLocation(videoId, locationId, filename, options
   if (!res.ok) {
     throw await apiError(res)
   }
+  return res.json()
+}
+
+export async function deleteVideoLocationsBatch(items) {
+  const res = await fetchLibraryMutation('/videos/locations/delete', {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({ items }),
+  })
+  if (!res.ok) throw await apiError(res)
   return res.json()
 }
 

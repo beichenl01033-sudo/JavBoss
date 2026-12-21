@@ -15,12 +15,19 @@ import (
 	dbpkg "javboss/internal/db"
 	"javboss/internal/jav/scrape"
 	"javboss/internal/jav/scrape/cover"
+	"javboss/internal/jav/task"
 )
 
 func listJavStudios(c *gin.Context) {
 	limit := queryInt(c, "limit", 100)
 	offset := queryInt(c, "offset", 0)
 	search := strings.TrimSpace(c.Query("search"))
+	// movie_type selects studios with at least one matching visible work.
+	movieType := strings.TrimSpace(c.Query("movie_type"))
+	if movieType != "" && movieType != "censored" && movieType != "uncensored" {
+		respondLocalizedError(c, http.StatusBadRequest, "影片类型无效", "Invalid movie type")
+		return
+	}
 	favoriteGroupID := int64(0)
 	if favoriteGroupParam := strings.TrimSpace(c.Query("favorite_group_id")); favoriteGroupParam != "" {
 		parsed, err := strconv.ParseInt(favoriteGroupParam, 10, 64)
@@ -39,7 +46,7 @@ func listJavStudios(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, total, err := dbpkg.Default().ListJavStudiosInSubdirectory(c.Request.Context(), search, limit, offset, directoryIDs, favoriteGroupID, subdirectory, ltxFilter)
+	items, total, err := dbpkg.Default().ListJavStudiosInSubdirectory(c.Request.Context(), search, movieType, limit, offset, directoryIDs, favoriteGroupID, subdirectory, ltxFilter)
 	if err != nil {
 		logging.Error("list jav studios: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "加载片商列表失败", "Failed to load studios")
@@ -355,9 +362,6 @@ func enrichJavStudioSummary(ctx context.Context, item *dbpkg.JavStudioSummary, c
 	}
 	if chosen != "" {
 		item.SampleCode = chosen
-		if !cover.Exists(chosen) {
-			cover.Enqueue(chosen)
-		}
 	}
 }
 
@@ -388,8 +392,25 @@ func enrichJavSeriesSummary(ctx context.Context, item *dbpkg.JavSeriesSummary, c
 	}
 	if chosen != "" {
 		item.SampleCode = chosen
-		if !cover.Exists(chosen) {
-			cover.Enqueue(chosen)
-		}
 	}
+}
+
+func rebuildJavStudios(c *gin.Context) {
+	var input struct {
+		Confirm bool `json:"confirm"`
+	}
+	if c.ShouldBindJSON(&input) != nil || !input.Confirm {
+		respondLocalizedError(c, http.StatusBadRequest, "请确认重置全部片商数据", "Confirm resetting all studio data")
+		return
+	}
+	if err := task.ResetStudios(c.Request.Context()); err != nil {
+		if errors.Is(err, dbpkg.ErrScrapeBusy) {
+			respondLocalizedError(c, http.StatusConflict, "刮削任务正在执行，请等待任务结束后再重置片商数据。", "Wait for the current scrape to finish before resetting studio data.")
+			return
+		}
+		logging.Error("reset jav studios: %v", err)
+		respondLocalizedError(c, http.StatusInternalServerError, "重置片商数据失败", "Failed to reset studio data")
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

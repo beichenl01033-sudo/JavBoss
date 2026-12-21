@@ -1,5 +1,7 @@
+import useJavFavoriteCount from '@/features/favorites/hooks/useJavFavoriteCount'
+import { useMediaItem } from '@/state/entities/useMediaItem'
 import { preferChineseSeries, getSeriesDisplayName } from '@/features/jav/titleTranslation'
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Popper } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import EditRoundedIcon from '@mui/icons-material/EditRounded'
@@ -7,7 +9,7 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import StarBorderRoundedIcon from '@mui/icons-material/StarBorderRounded'
 import StarRoundedIcon from '@mui/icons-material/StarRounded'
 
-import { fetchJavStudioOptions, mergeJavStudios, updateJavStudio } from '@/features/jav/api'
+import { fetchJavStudioOptions } from '@/features/jav/api'
 import useJavPreviews from '@/features/jav/hooks/useJavPreviews'
 import AppModal from '@/shared/ui/AppModal'
 import Pagination from '@/shared/ui/Pagination'
@@ -15,6 +17,7 @@ import { SeriesCard } from '@/features/jav/components/JavSeriesView'
 import WaterfallLoader from '@/shared/ui/WaterfallLoader'
 import { useStore } from '@/store'
 import { StudioDetailNavigationContext } from '@/navigation/studioDetailNavigation'
+import UncensoredBadge from '@/features/jav/components/UncensoredBadge'
 import { getStudioCodePrefixes, getStudioSeries } from '@/utils/javStudio'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
@@ -47,7 +50,6 @@ export default function JavStudioView({
   onLoadMore,
   loadingMore,
   hasMore,
-  onMerged,
 }) {
   return (
     <>
@@ -84,7 +86,6 @@ export default function JavStudioView({
           buildStudioUrl={buildStudioUrl}
           buildSeriesUrl={buildSeriesUrl}
           onSelectSeries={onSelectSeries}
-          onMerged={onMerged}
         />
       )}
       <WaterfallLoader
@@ -107,18 +108,9 @@ function JavStudioGrid({
   onOpenSeriesFavorites,
   buildStudioUrl,
   buildSeriesUrl,
-  onMerged,
 }) {
   const [editItem, setEditItem] = useState(null)
-  const [overrides, setOverrides] = useState(() => new Map())
-  const displayItems = useMemo(() => {
-    if (!Array.isArray(items)) return []
-    return items.map((item) => {
-      const id = Number(item?.id)
-      const override = Number.isFinite(id) ? overrides.get(id) : null
-      return override ? { ...item, ...override } : item
-    })
-  }, [items, overrides])
+  const displayItems = items || []
   const hasItems = displayItems.length > 0
   if (!hasItems) {
     return (
@@ -155,27 +147,14 @@ function JavStudioGrid({
         open={Boolean(editItem)}
         item={editItem}
         onClose={() => setEditItem(null)}
-        onSaved={(updated) => {
-          const id = Number(updated?.id)
-          if (!Number.isFinite(id) || id <= 0) return
-          setOverrides((current) => {
-            const next = new Map(current)
-            next.set(id, updated)
-            return next
-          })
-          setEditItem(updated)
-        }}
-        onMerged={(updated) => {
-          setEditItem(null)
-          onMerged?.(updated)
-        }}
+        onMerged={() => setEditItem(null)}
       />
     </>
   )
 }
 
-export function StudioCard({
-  item,
+export const StudioCard = memo(function StudioCard({
+  item: seed,
   href,
   onSelectStudio,
   onOpenWorks,
@@ -187,8 +166,9 @@ export function StudioCard({
   buildSeriesUrl,
   previewZIndex = 1499,
 }) {
+  const item = useMediaItem('studio', seed)
   const preferChinese = useStore((state) => preferChineseSeries(state.config))
-  const { loadSeriesPreview, handleSeriesPreviewUpdated } = useJavPreviews()
+  const { loadSeriesPreview } = useJavPreviews()
   const sampleCode = String(item?.sample_code || '').trim()
   const cover = sampleCode ? `/jav/${encodeURIComponent(sampleCode)}/cover` : null
   const name = item?.name || zh('未知片商', 'Unknown studio')
@@ -197,7 +177,7 @@ export function StudioCard({
   const showWorkCount = Number.isFinite(workCount) && workCount > 0
   const codePrefixes = getStudioCodePrefixes(item)
   const seriesItems = useMemo(() => getStudioSeries(item), [item])
-  const favoriteCount = Number(item?.favorite_count) || 0
+  const favoriteCount = useJavFavoriteCount('studio', item)
   const aliases = Array.isArray(item?.aliases)
     ? item.aliases.map((alias) => String(alias || '').trim()).filter(Boolean)
     : []
@@ -205,7 +185,8 @@ export function StudioCard({
   const javDBSearchURL = searchName
     ? `https://javdb.com/search?f=maker&q=${encodeURIComponent(searchName)}`
     : ''
-  const [previewSeries, setPreviewSeries] = useState(null)
+  const [seriesSeed, setPreviewSeries] = useState(null)
+  const previewSeries = useMediaItem('series', seriesSeed)
   const [seriesHoverAnchorEl, setSeriesHoverAnchorEl] = useState(null)
   const closeTimerRef = useRef(null)
   const activeSeriesHoverIdRef = useRef(null)
@@ -414,12 +395,13 @@ export function StudioCard({
               href={href || '#'}
               onClick={handleStudioClick}
               className={`min-w-0 truncate text-sm font-semibold hover:text-ui-primary-hover hover:underline dark:hover:text-blue-300 ${
-                aliases.length > 0 ? 'max-w-[65%]' : 'flex-1'
+                aliases.length > 0 ? 'max-w-[65%]' : ''
               }`}
               title={name}
             >
               {name}
             </a>
+            {item?.uncensored_count > 0 ? <UncensoredBadge /> : null}
             {aliases.length > 0 ? (
               <span
                 className="min-w-0 flex-1 truncate text-[10px] text-gray-500 dark:text-ui-faint"
@@ -502,10 +484,6 @@ export function StudioCard({
           {previewSeries ? (
             <SeriesCard
               item={previewSeries}
-              onUpdated={(updated) => {
-                handleSeriesPreviewUpdated(updated)
-                setPreviewSeries((current) => ({ ...current, ...updated }))
-              }}
               href={buildSeriesUrl?.(previewSeries)}
               onSelectSeries={(series) => {
                 closeSeriesPreview()
@@ -522,9 +500,9 @@ export function StudioCard({
       </Popper>
     </>
   )
-}
+})
 
-function JavStudioEditModal({ open, item, onClose, onSaved, onMerged }) {
+function JavStudioEditModal({ open, item, onClose, onMerged }) {
   const [form, setForm] = useState(() => buildStudioEditForm(item))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -565,13 +543,9 @@ function JavStudioEditModal({ open, item, onClose, onSaved, onMerged }) {
     setSaving(true)
     setError('')
     try {
-      const updated = await updateJavStudio(studioId, {
+      await useStore.getState().saveJavStudio(studioId, {
         name: String(form.name || '').trim(),
         aliases: mergeStudioAliases(form.aliases, studioAliasTextToList(form.alias_input)),
-      })
-      onSaved?.({
-        ...updated,
-        aliases: Array.isArray(updated?.aliases) ? updated.aliases : [],
       })
       onClose?.()
     } catch (err) {
@@ -780,7 +754,7 @@ function JavStudioMergeModal({ open, item, onClose, onMerged }) {
     setSaving(true)
     setError('')
     try {
-      const updated = await mergeJavStudios({
+      const updated = await useStore.getState().mergeJavStudios({
         canonicalId: selectedId,
         mergeIds: [sourceId],
       })

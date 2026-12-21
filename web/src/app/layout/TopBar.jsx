@@ -1,11 +1,12 @@
 import JavTagFilter from '@/features/jav/components/JavTagFilter'
 import FavoriteRatingFilter from '@/features/favorites/components/FavoriteRatingFilter'
-import Tooltip from '@/shared/ui/Tooltip'
 import VideoDirectoryFilter from '@/features/video/components/VideoDirectoryFilter'
 import HighlightToolbar from '@/features/highlights/components/HighlightToolbar'
 import LtxFilters from '@/features/ltx/components/LtxFilters'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import LibraryAddCheckOutlinedIcon from '@mui/icons-material/LibraryAddCheckOutlined'
+import RemoveDoneRoundedIcon from '@mui/icons-material/RemoveDoneRounded'
+import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded'
 import EditRoundedIcon from '@mui/icons-material/EditRounded'
@@ -16,7 +17,7 @@ import SearchIcon from '@mui/icons-material/Search'
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import ShuffleOutlinedIcon from '@mui/icons-material/ShuffleOutlined'
-import { Button, IconButton, Menu, MenuItem, Popper, Slider } from '@mui/material'
+import { Button, Divider, IconButton, Menu, MenuItem, Popper, Slider } from '@mui/material'
 import {
   formatIdolProfileFilterRange,
   IDOL_PROFILE_FILTER_DEFINITIONS,
@@ -265,6 +266,8 @@ function IdolProfileFilters({ filters, onChange, showClear, onClear }) {
 }
 
 function SelectionMenu({
+  count,
+  groupRef,
   onSelectPage,
   onDeselectPage,
   onSelectAll,
@@ -275,51 +278,77 @@ function SelectionMenu({
 }) {
   const [anchorEl, setAnchorEl] = useState(null)
   const label = zh('多选菜单', 'Selection menu')
-  const actions = [
-    { label: zh('选中本页', 'Select page'), action: onSelectPage, disabled: !pageAvailable },
-    { label: zh('取消本页', 'Deselect page'), action: onDeselectPage, disabled: !pageAvailable },
-    { label: zh('选中全部', 'Select all'), action: onSelectAll, disabled: !allAvailable },
-    { label: zh('取消全部', 'Deselect all'), action: onDeselectAll, disabled: !allAvailable },
-  ]
+  const renderAction = (text, action, available, select = false) => {
+    const Icon = select ? DoneAllRoundedIcon : RemoveDoneRoundedIcon
+    return (
+      <MenuItem
+        sx={{ gap: 1.25, px: 1.25, py: 0.875, borderRadius: '8px', fontSize: 13, fontWeight: 500 }}
+        disabled={busy || !available}
+        onClick={() => {
+          setAnchorEl(null)
+          action?.()
+        }}
+      >
+        <Icon sx={{ fontSize: 18, color: select ? 'primary.main' : 'text.secondary' }} />
+        {text}
+      </MenuItem>
+    )
+  }
   return (
     <>
-      <Tooltip title={label} arrow>
-        <span className="inline-flex">
-          <IconButton
-            size="small"
-            color="primary"
-            onClick={(event) => setAnchorEl(event.currentTarget)}
-            disabled={busy}
-            aria-label={label}
-            aria-haspopup="menu"
-            aria-expanded={Boolean(anchorEl)}
-            sx={{ width: 24, height: 24 }}
-          >
-            <LibraryAddCheckOutlinedIcon sx={{ fontSize: 18 }} />
-          </IconButton>
-        </span>
-      </Tooltip>
+      <Button
+        variant="outlined"
+        size="small"
+        className="topbar-selection-action"
+        onClick={() => setAnchorEl(groupRef.current)}
+        disabled={busy}
+        aria-label={label}
+        aria-description={zh(`已选 ${count} 项`, `${count} selected`)}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchorEl)}
+        startIcon={<LibraryAddCheckOutlinedIcon />}
+        endIcon={<ExpandMoreRoundedIcon />}
+        sx={{
+          bgcolor: anchorEl ? 'action.selected' : 'background.paper',
+          borderRadius: '8px',
+          fontWeight: 600,
+          whiteSpace: 'nowrap',
+          '& .MuiButton-startIcon': { mr: 0.5 },
+          '& .MuiButton-endIcon': {
+            ml: 0.5,
+            transition: 'transform 150ms',
+            transform: anchorEl ? 'rotate(180deg)' : 'none',
+          },
+        }}
+      >
+        {zh(`已选 ${count} 项`, `${count} selected`)}
+      </Button>
       <Menu
         open={Boolean(anchorEl)}
         anchorEl={anchorEl}
         onClose={() => setAnchorEl(null)}
         disableScrollLock
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        MenuListProps={{ dense: true, 'aria-label': label }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+        slotProps={{
+          paper: {
+            sx: {
+              mt: 0.75,
+              minWidth: 176,
+              borderRadius: '12px',
+              border: '1px solid',
+              borderColor: 'divider',
+              boxShadow: '0 8px 28px rgb(0 0 0 / 14%)',
+            },
+          },
+          list: { dense: true, 'aria-label': label, sx: { p: 0.625 } },
+        }}
       >
-        {actions.map(({ label: text, action, disabled }) => (
-          <MenuItem
-            key={text}
-            disabled={busy || disabled}
-            onClick={() => {
-              setAnchorEl(null)
-              action?.()
-            }}
-          >
-            {text}
-          </MenuItem>
-        ))}
+        {renderAction(zh('选中本页面', 'Select this page'), onSelectPage, pageAvailable, true)}
+        {renderAction(zh('取消本页面', 'Deselect this page'), onDeselectPage, pageAvailable)}
+        <Divider component="li" sx={{ mx: 1 }} />
+        {renderAction(zh('选中全部页面', 'Select all pages'), onSelectAll, allAvailable, true)}
+        {renderAction(zh('取消全部页面', 'Deselect all pages'), onDeselectAll, allAvailable)}
       </Menu>
     </>
   )
@@ -335,6 +364,8 @@ export default function TopBar({
   favoriteRatingMin = 0.5,
   favoriteRatingMax = 5,
   idolProfileFilters = {},
+  studioMovieType = '',
+  onStudioMovieTypeChange,
   buildFavoriteGroupUrl,
   filterItems = [],
   hasActiveControlFilter = false,
@@ -372,6 +403,7 @@ export default function TopBar({
 }) {
   const headerRef = useRef(null)
   const favoriteMenuRef = useRef(null)
+  const selectionRef = useRef(null)
   const [favoriteMenuOpen, setFavoriteMenuOpen] = useState(false)
 
   const selectedFavoriteGroup = useMemo(() => {
@@ -396,7 +428,8 @@ export default function TopBar({
   useEffect(() => {
     const updateHeight = () => {
       const height = headerRef.current?.getBoundingClientRect().height || 0
-      document.documentElement.style.setProperty('--topbar-height', `${Math.round(height)}px`)
+      // Keep sticky elements aligned with the header at fractional display scales.
+      document.documentElement.style.setProperty('--topbar-height', `${height}px`)
     }
     updateHeight()
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateHeight) : null
@@ -577,6 +610,30 @@ export default function TopBar({
 
           {isJavMode && javTab === 'list' ? <JavTagFilter onApply={onApplyJavTags} /> : null}
 
+          {isJavMode && javTab === 'studio' ? (
+            <div
+              role="group"
+              aria-label={zh('片商作品类型', 'Studio movie type')}
+              className="inline-flex h-[34px] shrink-0 divide-x overflow-hidden rounded-lg border border-gray-200 bg-white text-xs dark:divide-ui-border dark:border-ui-border dark:bg-ui-surface"
+            >
+              {[
+                ['', zh('全部', 'All')],
+                ['censored', zh('有码', 'Censored')],
+                ['uncensored', zh('无码', 'Uncensored')],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={studioMovieType === value}
+                  onClick={() => onStudioMovieTypeChange(value)}
+                  className="px-2 font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-offset-[-2px] aria-pressed:bg-blue-50 aria-pressed:text-ui-primary-hover dark:text-ui-secondary dark:hover:bg-ui-hover dark:aria-pressed:bg-ui-blue-surface dark:aria-pressed:text-blue-300 sm:px-3"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           {isJavMode && javTab === 'idol' ? (
             <IdolProfileFilters
               filters={idolProfileFilters}
@@ -635,39 +692,50 @@ export default function TopBar({
           <div className="filter-topbar__actions">
             {hasSelection ? (
               <div
+                ref={selectionRef}
                 role="group"
                 aria-label={zh('多选', 'Multiple selection')}
-                className="inline-flex flex-wrap items-center gap-1 rounded-full border border-sky-100 bg-sky-50 px-1.5 py-1 dark:border-sky-800 dark:bg-sky-950"
+                className="-my-1 flex flex-col items-center gap-1"
               >
-                <SelectionMenu
-                  onSelectPage={onSelectPage}
-                  onDeselectPage={onDeselectPage}
-                  onSelectAll={onSelectAll}
-                  onDeselectAll={onDeselectAll}
-                  pageAvailable={selectionPageAvailable}
-                  allAvailable={selectionAllAvailable}
-                  busy={selectionBusy}
-                />
-                <span className="whitespace-nowrap px-1.5 text-xs font-medium text-sky-700 dark:text-sky-300">
-                  {zh(`已选 ${activeSelectedCount} 项`, `${activeSelectedCount} selected`)}
+                <div className="flex items-center gap-1.5">
+                  <SelectionMenu
+                    count={activeSelectedCount}
+                    groupRef={selectionRef}
+                    onSelectPage={onSelectPage}
+                    onDeselectPage={onDeselectPage}
+                    onSelectAll={onSelectAll}
+                    onDeselectAll={onDeselectAll}
+                    pageAvailable={selectionPageAvailable}
+                    allAvailable={selectionAllAvailable}
+                    busy={selectionBusy}
+                  />
+                  <Button
+                    variant="contained"
+                    disableElevation
+                    size="small"
+                    onClick={onOpenSelectionOps}
+                    aria-label={zh('多选操作', 'Selection actions')}
+                    className="topbar-selection-action"
+                  >
+                    {zh('操作', 'Actions')}
+                  </Button>
+                  <Button
+                    variant="text"
+                    size="small"
+                    onClick={onClearSelection}
+                    className="topbar-selection-action"
+                  >
+                    {zh('清空', 'Clear')}
+                  </Button>
+                </div>
+                <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-[14px] text-slate-500 dark:text-ui-secondary">
+                  <kbd className="rounded border border-slate-300 bg-slate-50 px-1 font-sans text-[10px] font-semibold leading-3 dark:border-ui-border dark:bg-ui-muted">
+                    {/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'}
+                  </kbd>
+                  {isJavMode
+                    ? zh('+ 点击封面可选中或取消', '+ click cover to toggle selection')
+                    : zh('+ 点击卡片可选中或取消', '+ click card to toggle selection')}
                 </span>
-                <Button
-                  variant="outlined"
-                  size="small"
-                  onClick={onOpenSelectionOps}
-                  aria-label={zh('多选操作', 'Selection actions')}
-                  className="topbar-selection-action"
-                >
-                  {zh('操作', 'Actions')}
-                </Button>
-                <Button
-                  variant="text"
-                  size="small"
-                  onClick={onClearSelection}
-                  className="topbar-selection-action"
-                >
-                  {zh('清空', 'Clear')}
-                </Button>
               </div>
             ) : null}
           </div>

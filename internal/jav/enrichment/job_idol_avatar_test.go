@@ -17,8 +17,7 @@ import (
 )
 
 func TestIdolAvatarJobSkipsExistingAndRetriesFailuresSeparatelyFromMisses(t *testing.T) {
-	deps := newTestDependencies()
-	database := openEnrichmentTestDB(deps, t)
+	database := openEnrichmentTestDB(t)
 	idols := []models.JavIdol{{Name: "existing"}, {Name: "download"}, {Name: "missing"}}
 	if err := database.Create(&idols).Error; err != nil {
 		t.Fatal(err)
@@ -78,9 +77,42 @@ func TestIdolAvatarJobSkipsExistingAndRetriesFailuresSeparatelyFromMisses(t *tes
 	}
 }
 
+func TestIdolAvatarJobIndexRetrySchedule(t *testing.T) {
+	database := openEnrichmentTestDB(t)
+	if err := database.Create(&models.JavIdol{Name: "pending"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	unavailable := errors.New("index unavailable")
+	job := &idolAvatarJob{
+		dir: t.TempDir(), now: func() time.Time { return now }, retryAt: make(map[int64]time.Time),
+		loadIndex: func(context.Context) (gfriends.Index, error) {
+			return nil, unavailable
+		},
+	}
+	for attempt, minutes := range []time.Duration{1, 1, 1, 2, 5, 10, 10} {
+		if err := job.run(t.Context()); !errors.Is(err, unavailable) {
+			t.Fatalf("attempt %d: expected index failure, got %v", attempt+1, err)
+		}
+		now = now.Add(minutes*time.Minute - time.Nanosecond)
+		if err := job.run(t.Context()); err != nil {
+			t.Fatalf("attempt %d: retried too soon: %v", attempt+1, err)
+		}
+		now = now.Add(time.Nanosecond)
+	}
+	job.loadIndex = func(context.Context) (gfriends.Index, error) {
+		return gfriends.Index{}, nil
+	}
+	if err := job.run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if job.sourceRetryStep != 0 || !job.sourceRetryAt.IsZero() {
+		t.Fatal("successful index load did not reset backoff")
+	}
+}
+
 func TestIdolAvatarJobRetriesThumbnailsWithoutSourceIndex(t *testing.T) {
-	deps := newTestDependencies()
-	database := openEnrichmentTestDB(deps, t)
+	database := openEnrichmentTestDB(t)
 	if err := database.Create(&models.JavIdol{Name: "existing"}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +161,7 @@ func TestIdolAvatarJobRetriesThumbnailsWithoutSourceIndex(t *testing.T) {
 }
 
 func TestIdolAvatarJobDefersSuccessWithoutDelayingNewIdols(t *testing.T) {
-	database := openEnrichmentTestDB(newTestDependencies(), t)
+	database := openEnrichmentTestDB(t)
 	existing := models.JavIdol{Name: "existing"}
 	if err := database.Create(&existing).Error; err != nil {
 		t.Fatal(err)
@@ -179,8 +211,7 @@ func TestIdolAvatarJobDefersSuccessWithoutDelayingNewIdols(t *testing.T) {
 }
 
 func TestIdolAvatarJobBoundsConcurrencyAndCancelsQueuedDownloads(t *testing.T) {
-	deps := newTestDependencies()
-	database := openEnrichmentTestDB(deps, t)
+	database := openEnrichmentTestDB(t)
 	idols := []models.JavIdol{{Name: "one"}, {Name: "two"}, {Name: "three"}, {Name: "four"}}
 	if err := database.Create(&idols).Error; err != nil {
 		t.Fatal(err)
