@@ -35,7 +35,8 @@ test(
         },
       ],
     })
-    const trigger = `document.querySelector('.filter-topbar button[aria-label="Tags"]')`
+    // Before URL state is applied the video top bar briefly shows its own Tags button.
+    const trigger = `document.querySelector('.filter-topbar button[aria-label="Tags"][aria-haspopup="dialog"]')`
     const form = `document.querySelector('form[aria-label="Tag filter"]')`
     const ready = () =>
       waitFor(`${form}?.querySelector('button[type="submit"]')?.disabled === false`)

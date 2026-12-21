@@ -17,7 +17,7 @@ test(
     )
     const trigger = `document.querySelector('button[aria-label="Select subdirectory"]')`
     const filter = `document.querySelector('select[aria-label="Highlight filter"]')`
-    assert.equal(await evaluate(`${trigger}.title`), '/videos/clips')
+    await waitFor(`${trigger}.title === '/videos/clips'`)
     assert.equal(
       await evaluate(
         `Boolean(document.querySelector('select[aria-label="Filter content by directory"]'))`

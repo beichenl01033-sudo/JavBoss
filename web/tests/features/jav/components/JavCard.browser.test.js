@@ -810,6 +810,13 @@ test(
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    // The wrapped filter bar pushes the first card below the default headless viewport.
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
     const cover = "document.querySelector('.jav-card .card-hover-scope')"
     const menu = 'document.querySelector(\'button[aria-label="Selection menu"]\')'
