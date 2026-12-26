@@ -43,6 +43,8 @@ type PlayOptions struct {
 	ResolveSubtitle         SubtitleResolver
 	SaveSubtitleOffset      SubtitleOffsetSaver
 	SaveSubtitleSelection   SubtitleSelectionSaver
+	Rotation                int
+	SaveRotation            RotationSaver
 }
 
 // PlaylistItem describes one file in an MPV playlist.
@@ -103,7 +105,7 @@ var (
 
 // PlayVideo launches mpv to play the given file path.
 func PlayVideo(path string, options PlayOptions) error {
-	if options.NewWatchReporter != nil || options.Cover != nil || options.ResolveSubtitle != nil || options.SaveSubtitleOffset != nil || options.SaveSubtitleSelection != nil {
+	if options.NewWatchReporter != nil || options.Cover != nil || options.ResolveSubtitle != nil || options.SaveSubtitleOffset != nil || options.SaveSubtitleSelection != nil || options.SaveRotation != nil {
 		return PlayPlaylist([]PlaylistItem{{Path: path, Title: options.Title, Options: options, Cover: options.Cover}})
 	}
 	cancelFocusRestoreAttempts()
@@ -471,6 +473,7 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem, startIndex int)
 	subtitles := make(map[int64]SubtitleResolver, len(items))
 	subtitleSavers := make(map[int64]SubtitleOffsetSaver, len(items))
 	subtitleSelectionSavers := make(map[int64]SubtitleSelectionSaver, len(items))
+	rotations := make(map[int64]playlistRotation, len(items))
 	editableSubtitles := make(map[string]bool, len(items))
 	reporters := make(map[int64]func() *playback.Reporter, len(items))
 	titles := make(map[string]string, len(items))
@@ -482,6 +485,7 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem, startIndex int)
 		subtitles[entry.ID] = items[index].Options.ResolveSubtitle
 		subtitleSavers[entry.ID] = items[index].Options.SaveSubtitleOffset
 		subtitleSelectionSavers[entry.ID] = items[index].Options.SaveSubtitleSelection
+		rotations[entry.ID] = playlistRotation{videoID: items[index].Options.VideoID, initial: normalizedRotation(items[index].Options.Rotation), save: items[index].Options.SaveRotation}
 		editableSubtitles[strconv.FormatInt(entry.ID, 10)] = subtitleSavers[entry.ID] != nil
 		reporters[entry.ID] = items[index].Options.NewWatchReporter
 		if title := strings.TrimSpace(items[index].Title); title != "" {
@@ -504,6 +508,7 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem, startIndex int)
 	}
 	s.events.setCallbacks(callbacks)
 	s.events.setSubtitles(subtitles, subtitleSavers, subtitleSelectionSavers)
+	s.events.setRotations(rotations)
 	s.events.setWatchReporters(reporters)
 	if err := client.run([]any{"set_property", "user-data/javboss/subtitle-editable-entries", editableSubtitles}); err != nil {
 		return err
@@ -630,6 +635,9 @@ func buildCommandArgs(path string, options PlayOptions, ipcPath string, startIdl
 		if title := strings.TrimSpace(options.Title); title != "" {
 			args = append(args, "--force-media-title="+title)
 		}
+		if rotation := normalizedRotation(options.Rotation); rotation != 0 {
+			args = append(args, "--video-rotate="+strconv.Itoa(rotation))
+		}
 		args = append(args, "--", path)
 	}
 	return exec.Command(mpvPath, args...), nil
@@ -728,6 +736,7 @@ func buildPlaylistLoadFileCommand(item PlaylistItem, mode string) ([]any, error)
 	options := map[string]string{
 		"screenshot-template": playbackScreenshotTemplate,
 		"sub-delay":           "0",
+		"video-rotate":        rotationLoadOption(item.Options.Rotation),
 	}
 	if title := strings.TrimSpace(item.Title); title != "" {
 		options["force-media-title"] = title

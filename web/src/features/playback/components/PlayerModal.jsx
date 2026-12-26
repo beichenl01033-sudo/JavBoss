@@ -35,6 +35,11 @@ import { registerSubtitleMenu } from '@/features/playback/subtitleMenu'
 import { registerTimeDisplay } from '@/features/playback/timeDisplay'
 import { registerPreviewDisplay } from '@/features/playback/previewDisplay'
 import {
+  ROTATE_EVENT,
+  normalizeRotation,
+  registerRotateButton,
+} from '@/features/playback/rotateButton'
+import {
   createPlaybackSession,
   reportPlaybackSession,
   resolveVideoSubtitle,
@@ -45,6 +50,7 @@ import { fetchTools } from '@/features/settings/api'
 registerSubtitleMenu(videojs)
 registerTimeDisplay(videojs)
 registerPreviewDisplay(videojs)
+registerRotateButton(videojs)
 
 const VOLUME_STORAGE_KEY = 'javboss.player.volume'
 const HOTKEY_HINT_DURATION_MS = 5000
@@ -78,6 +84,7 @@ export default function PlayerModal({
   const playlistNavigationRef = useRef({ index: 0, length: 0, select: null })
   const onCloseRef = useRef(onClose)
   const hotkeyMapRef = useRef(new Map())
+  const rotateRef = useRef(null)
   const screenshotInFlightRef = useRef(false)
   const screenshotNoticeTimerRef = useRef(null)
   const [playbackInfo, setPlaybackInfo] = useState(null)
@@ -91,6 +98,10 @@ export default function PlayerModal({
   const [screenshotNotice, setScreenshotNotice] = useState('')
   const [hotkeyHintVisible, setHotkeyHintVisible] = useState(false)
   const normalizedHotkeys = useMemo(() => parsePlayerHotkeys(hotkeys), [hotkeys])
+  const storedRotation = useStore((state) =>
+    video?.id ? state.entities.video[video.id]?.rotation : undefined
+  )
+  const rotation = normalizeRotation(storedRotation ?? video?.rotation)
   const hotkeyHintLines = useMemo(() => {
     const lines = normalizedHotkeys.map(describePlayerHotkey)
     lines.push(zh('空格：暂停/继续', 'Space: Pause/Resume'))
@@ -131,6 +142,41 @@ export default function PlayerModal({
   useEffect(() => {
     hotkeyMapRef.current = new Map(normalizedHotkeys.map((item) => [item.key, item]))
   }, [normalizedHotkeys])
+
+  useEffect(() => {
+    if (!player || player.isDisposed()) return
+    player.el().dataset.rotation = String(rotation)
+  }, [player, rotation])
+
+  useEffect(() => {
+    rotateRef.current = () => {
+      const playback = activePlaybackRef.current
+      if (!playback) return
+      const { id } = playback.video
+      // Read the store, not this render, so presses before a re-render still advance.
+      const current = normalizeRotation(
+        useStore.getState().entities.video[id]?.rotation ?? playback.video.rotation
+      )
+      const next = (current + 90) % 360
+      const showNotice = (message, duration) => {
+        if (activePlaybackRef.current !== playback) return
+        window.clearTimeout(screenshotNoticeTimerRef.current)
+        setScreenshotNotice(message)
+        screenshotNoticeTimerRef.current = window.setTimeout(() => {
+          setScreenshotNotice('')
+          screenshotNoticeTimerRef.current = null
+        }, duration)
+      }
+      showNotice(zh(`画面旋转：${next}°`, `Rotation: ${next}°`), 1600)
+      useStore
+        .getState()
+        .saveVideoRotation(id, next, current)
+        .catch((err) => {
+          console.error(zh('保存画面旋转失败', 'Failed to save rotation'), err)
+          showNotice(zh('画面旋转保存失败', 'Could not save rotation'), 3000)
+        })
+    }
+  })
 
   useEffect(() => {
     onCloseRef.current = onClose
@@ -213,6 +259,7 @@ export default function PlayerModal({
           'chaptersButton',
           'descriptionsButton',
           'audioTrackButton',
+          'JavBossRotateButton',
           'pictureInPictureToggle',
           'fullscreenToggle',
         ],
@@ -359,6 +406,9 @@ export default function PlayerModal({
           setPlaylistVisible(true)
           setPlaylistLocateRequest((request) => request + 1)
           return true
+        case PLAYER_HOTKEY_ACTIONS.ROTATE:
+          rotateRef.current?.()
+          return true
         default:
           return false
       }
@@ -446,9 +496,12 @@ export default function PlayerModal({
       }
     }
 
+    const handleRotate = () => rotateRef.current?.()
+
     player.ready(focusPlayer)
     player.on('fullscreenchange', focusPlayer)
     player.on('volumechange', handleVolumeChange)
+    player.on(ROTATE_EVENT, handleRotate)
 
     return () => {
       // Stop per-video work before disposing the shared player, including on unmount.
@@ -460,6 +513,7 @@ export default function PlayerModal({
       playerEl.removeEventListener('click', closeSubtitleSettingsOutside, true)
       player.off('fullscreenchange', focusPlayer)
       player.off('volumechange', handleVolumeChange)
+      player.off(ROTATE_EVENT, handleRotate)
       player.dispose()
       setPlayer((current) => (current === player ? null : current))
     }

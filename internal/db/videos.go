@@ -539,7 +539,7 @@ func (store *Store) SaveVideo(ctx context.Context, video *models.Video) error {
 	if video == nil {
 		return errors.New("video is nil")
 	}
-	if err := store.conn.WithContext(ctx).Omit("watched_ms", "highlight_count", "subtitle_settings", "media_info", "manual_scraped_at").Save(video).Error; err != nil {
+	if err := store.conn.WithContext(ctx).Omit("watched_ms", "highlight_count", "subtitle_settings", "media_info", "manual_scraped_at", "rotation").Save(video).Error; err != nil {
 		return fmt.Errorf("save video %d: %w", video.ID, err)
 	}
 	return nil

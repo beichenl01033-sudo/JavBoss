@@ -94,6 +94,8 @@ func (c *Client) handlePlaylist(w http.ResponseWriter, r *http.Request) {
 				ResolveSubtitle:       c.subtitleResolver(item.VideoID, item.LocationID, cookie),
 				SaveSubtitleOffset:    c.subtitleOffsetSaver(item.VideoID, cookie),
 				SaveSubtitleSelection: c.subtitleSelectionSaver(item.VideoID, cookie),
+				Rotation:              c.remoteVideoRotation(r.Context(), item.VideoID, cookie),
+				SaveRotation:          c.videoRotationSaver(item.VideoID, cookie),
 				DataDir:               dataDir, VideoID: item.VideoID,
 				StartTimeSec: item.StartTimeSec, EnableNetworkThumbnail: true,
 			},

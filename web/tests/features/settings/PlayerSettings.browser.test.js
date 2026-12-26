@@ -44,6 +44,7 @@ test(
       'locate_current',
       'add_highlight',
       'toggle_highlights',
+      'rotate',
     ])
     await evaluate(`(() => {
       const select = document.querySelectorAll('select')[1];

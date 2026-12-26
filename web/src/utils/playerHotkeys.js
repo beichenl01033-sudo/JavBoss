@@ -12,6 +12,7 @@ export const PLAYER_HOTKEY_ACTIONS = {
   LOCATE_CURRENT: 'locate_current',
   ADD_HIGHLIGHT: 'add_highlight',
   TOGGLE_HIGHLIGHTS: 'toggle_highlights',
+  ROTATE: 'rotate',
 }
 
 const VALID_PLAYER_HOTKEY_ACTIONS = new Set(Object.values(PLAYER_HOTKEY_ACTIONS))
@@ -49,6 +50,7 @@ export function getPlayerHotkeyActionOptions() {
       value: PLAYER_HOTKEY_ACTIONS.TOGGLE_HIGHLIGHTS,
       label: zh('显示/隐藏亮点列表（仅 MPV）', 'Show/hide highlights (MPV only)'),
     },
+    { value: PLAYER_HOTKEY_ACTIONS.ROTATE, label: zh('旋转画面', 'Rotate picture') },
   ]
 }
 
@@ -71,6 +73,7 @@ export const DEFAULT_PLAYER_HOTKEYS = [
   { key: 'l', action: PLAYER_HOTKEY_ACTIONS.TOGGLE_PLAYLIST, amount: 0 },
   { key: 'h', action: PLAYER_HOTKEY_ACTIONS.ADD_HIGHLIGHT, amount: 0 },
   { key: 'j', action: PLAYER_HOTKEY_ACTIONS.TOGGLE_HIGHLIGHTS, amount: 0 },
+  { key: 'r', action: PLAYER_HOTKEY_ACTIONS.ROTATE, amount: 0 },
   { key: PLAYER_HOTKEY_WHEEL_UP, action: PLAYER_HOTKEY_ACTIONS.VOLUME, amount: 5 },
   { key: PLAYER_HOTKEY_WHEEL_DOWN, action: PLAYER_HOTKEY_ACTIONS.VOLUME, amount: -5 },
 ]

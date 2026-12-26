@@ -484,3 +484,38 @@
     transition: none !important;
   }
 }
+
+/* Rotation swaps the picture's box at 90/270 degrees, then turns it back into
+   the player's frame; object-fit keeps the video's own aspect ratio. */
+.player-shell .video-js {
+  container-type: size;
+}
+
+.player-shell .video-js[data-rotation='90'] .vjs-tech,
+.player-shell .video-js[data-rotation='270'] .vjs-tech {
+  top: 50%;
+  left: 50%;
+  width: 100cqh;
+  height: 100cqw;
+  border-radius: 0;
+  transform: translate(-50%, -50%) rotate(var(--player-rotation));
+}
+
+.player-shell .video-js[data-rotation='90'] {
+  --player-rotation: 90deg;
+}
+
+.player-shell .video-js[data-rotation='270'] {
+  --player-rotation: 270deg;
+}
+
+.player-shell .video-js[data-rotation='180'] .vjs-tech {
+  transform: rotate(180deg);
+}
+
+.player-shell .vjs-javboss-rotate .vjs-icon-placeholder::before {
+  content: '';
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15.55 5.55 11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10zM19.93 11a7.9 7.9 0 0 0-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47zM13 17.9v2.02a7.9 7.9 0 0 0 3.9-1.61l-1.44-1.44c-.75.54-1.59.89-2.46 1.03m3.89-2.42 1.42 1.41A7.9 7.9 0 0 0 19.93 13h-2.02a5.9 5.9 0 0 1-1.02 2.48'/%3E%3C/svg%3E")
+    center / 18px no-repeat;
+}

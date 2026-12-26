@@ -52,6 +52,7 @@ const (
 	hotkeyActionLocateCurrent    = "locate_current"
 	hotkeyActionAddHighlight     = "add_highlight"
 	hotkeyActionToggleHighlights = "toggle_highlights"
+	hotkeyActionRotate           = "rotate"
 )
 
 // hotkeyActionCommands maps the actions that take no amount to mpv commands.
@@ -65,6 +66,7 @@ var hotkeyActionCommands = map[string]string{
 	hotkeyActionLocateCurrent:    "script-message-to playlist_sidebar locate",
 	hotkeyActionAddHighlight:     "script-message-to javboss_control add-highlight",
 	hotkeyActionToggleHighlights: "script-message-to javboss_highlight_sidebar toggle",
+	hotkeyActionRotate:           "script-message " + rotateMessage,
 }
 
 var hotkeyActionHints = map[string]string{
@@ -77,6 +79,7 @@ var hotkeyActionHints = map[string]string{
 	hotkeyActionLocateCurrent:    "播放列表回到当前视频",
 	hotkeyActionAddHighlight:     "添加亮点",
 	hotkeyActionToggleHighlights: "显示/隐藏亮点列表",
+	hotkeyActionRotate:           "旋转画面",
 }
 
 // HotkeyActionNeedsAmount reports whether a player hotkey action uses a non-zero amount.
@@ -112,6 +115,7 @@ var defaultHotkeys = []hotkeyConfig{
 	{Key: "l", Action: hotkeyActionTogglePlaylist, Amount: 0},
 	{Key: "h", Action: hotkeyActionAddHighlight, Amount: 0},
 	{Key: "j", Action: hotkeyActionToggleHighlights, Amount: 0},
+	{Key: "r", Action: hotkeyActionRotate, Amount: 0},
 	{Key: "WheelUp", Action: hotkeyActionVolume, Amount: 5},
 	{Key: "WheelDown", Action: hotkeyActionVolume, Amount: -5},
 }
@@ -537,7 +541,8 @@ func buildConfigContent() (string, error) {
 		fmt.Sprintf("osd-playing-msg-duration=%d", startupHintDuration),
 		"video-align-y=0",
 		"video-margin-ratio-bottom=0",
-		"watch-later-options-remove=sub-pos,osd-margin-y",
+		// JavBoss stores rotation per video; watch-later must not restore a stale angle.
+		"watch-later-options-remove=sub-pos,osd-margin-y,video-rotate",
 	}
 	if runtime.GOOS == "darwin" {
 		lines = append(lines,

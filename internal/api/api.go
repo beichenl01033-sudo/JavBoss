@@ -43,6 +43,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.POST("/videos/:id/subtitles/resolve", resolveSubtitle)
 	router.GET("/videos/:id/subtitle-settings", videoSubtitleSettings)
 	router.PATCH("/videos/:id/subtitle-settings", videoSubtitleSettings)
+	router.PATCH("/videos/:id/rotation", updateVideoRotation)
 	router.GET("/videos/:id/stream", streamVideo)
 	router.HEAD("/videos/:id/stream", streamVideo)
 	router.GET("/videos/:id/stream.m3u8", streamHLSManifest)

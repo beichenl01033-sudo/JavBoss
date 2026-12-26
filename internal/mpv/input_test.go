@@ -55,7 +55,7 @@ func TestBuildConfigContentIncludesRequiredDefaults(t *testing.T) {
 	if !strings.Contains(content, "video-margin-ratio-bottom=0\n") {
 		t.Fatalf("expected video-margin-ratio-bottom=0 in mpv config, got %q", content)
 	}
-	if !strings.Contains(content, "watch-later-options-remove=sub-pos,osd-margin-y\n") {
+	if !strings.Contains(content, "watch-later-options-remove=sub-pos,osd-margin-y,video-rotate\n") {
 		t.Fatalf("expected watch-later overrides in mpv config, got %q", content)
 	}
 	if !strings.Contains(content, "geometry=80%x80%+50%+50%\n") {

@@ -46,6 +46,10 @@ type playlistEvents struct {
 	subtitleSaveDone        chan struct{}
 	subtitleCancel          context.CancelFunc
 	subtitleContext         context.Context
+	rotationEntries         map[int64]playlistRotation
+	videoRotations          map[int64]int
+	rotation                int
+	rotationSaveDone        chan struct{}
 }
 
 var playlistWatchers sync.WaitGroup
@@ -121,12 +125,16 @@ func newPlaylistEvents(endpoint string) (*playlistEvents, error) {
 			events.checkpoint(true)
 			finished := events.finished
 			savesDone := events.subtitleSaveDone
+			rotationsDone := events.rotationSaveDone
 			events.mu.Unlock()
 			for _, reporter := range finished {
 				reporter.Wait()
 			}
 			if savesDone != nil {
 				<-savesDone
+			}
+			if rotationsDone != nil {
+				<-rotationsDone
 			}
 		}()
 		for {
@@ -226,6 +234,9 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 		if len(event.Args) > 0 && event.Args[0] == "javboss-subtitle-load" {
 			return e.subtitleLoadRequest(event.Args)
 		}
+		if len(event.Args) == 1 && event.Args[0] == rotateMessage {
+			return e.rotateCallback()
+		}
 		return e.subtitleSaveCallback(event.Args)
 	case "start-file":
 		if e.subtitleCancel != nil {
@@ -243,7 +254,17 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 		e.loaded, e.counted = false, false
 	case "file-loaded":
 		e.loaded = true
-		return e.subtitleCallback()
+		subtitles, rotation := e.subtitleCallback(), e.rotationLoadCallback()
+		if subtitles == nil || rotation == nil {
+			if subtitles != nil {
+				return subtitles
+			}
+			return rotation
+		}
+		return func() {
+			rotation()
+			subtitles()
+		}
 	case "playback-restart":
 		e.watch.ready = e.loaded
 		// This event also occurs on seeks and buffering recovery. Only count

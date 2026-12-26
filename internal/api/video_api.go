@@ -528,6 +528,8 @@ func playVideoFile(c *gin.Context) {
 		ResolveSubtitle:       localSubtitleResolver(videoID, 0, fullPath),
 		SaveSubtitleOffset:    localSubtitleOffsetSaver(videoID),
 		SaveSubtitleSelection: localSubtitleSelectionSaver(videoID),
+		Rotation:              storedVideoRotation(c.Request.Context(), videoID),
+		SaveRotation:          localVideoRotationSaver(videoID),
 	}); err != nil {
 		logging.Error("play video file error: %v", err)
 		if strings.Contains(err.Error(), "mpv not found") {
@@ -686,6 +688,8 @@ func playVideoPlaylist(c *gin.Context) {
 				ResolveSubtitle:         localSubtitleResolver(videoID, location.ID, fullPath),
 				SaveSubtitleOffset:      localSubtitleOffsetSaver(videoID),
 				SaveSubtitleSelection:   localSubtitleSelectionSaver(videoID),
+				Rotation:                storedVideoRotation(c.Request.Context(), videoID),
+				SaveRotation:            localVideoRotationSaver(videoID),
 			},
 		}
 		if !req.HighlightMode {

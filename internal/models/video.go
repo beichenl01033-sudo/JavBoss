@@ -23,6 +23,7 @@ type Video struct {
 	SubtitleSettings    SubtitleSettings `json:"subtitle_settings" gorm:"serializer:json;type:text;not null;default:'{}'"`
 	MediaInfo           MediaInfo        `json:"-" gorm:"serializer:json;type:text;not null;default:'{}'"`
 	ManualScrapedAt     int64            `json:"manual_scraped_at" gorm:"not null;default:0"` // Unix milliseconds of the last manual scrape or link.
+	Rotation            int              `json:"rotation" gorm:"not null;default:0"`          // Clockwise picture rotation in degrees: 0, 90, 180 or 270.
 	Tags                []Tag            `json:"tags,omitempty" gorm:"many2many:video_tag"`
 	JavID               *int64           `json:"jav_id" gorm:"-"`
 	Jav                 *Jav             `json:"jav,omitempty" gorm:"-"`

@@ -1,4 +1,8 @@
-import { updateVideoSubtitleSettings, updateVideoSubtitleSelection } from '@/features/playback/api'
+import {
+  updateVideoRotation,
+  updateVideoSubtitleSettings,
+  updateVideoSubtitleSelection,
+} from '@/features/playback/api'
 import { withoutLocations, resolveEntity } from '@/state/entities/library'
 import { updateVideoJavScrapeSettings, manualVideoJavScrape } from '@/features/jav/api'
 import {
@@ -113,6 +117,19 @@ export function createVideoSlice({ set, get, lists }) {
         false
       )
       return updated
+    },
+    // Rotation applies immediately; a failed save restores the previous angle
+    // unless a newer rotation has already replaced it.
+    saveVideoRotation: async (id, rotation, previous = 0) => {
+      const publish = (value) =>
+        get().acceptMediaResponse('video', [{ id, rotation: value }], undefined, false)
+      publish(rotation)
+      try {
+        await updateVideoRotation(id, rotation)
+      } catch (err) {
+        if (get().entities.video[id]?.rotation === rotation) publish(previous)
+        throw err
+      }
     },
     // options.ltx renames the matching sidecars too; see renameVideoLocation.
     renameVideo: async (video, filename, options = {}) => {

@@ -42,6 +42,7 @@ const fields = {
     'manual_scraped_at',
     'subtitle_settings',
     'play_count',
+    'rotation',
   ],
   location: ['video_id', 'filename', 'path', 'directory_id', 'modified_at', 'jav_id', 'jav_code'],
   tag: ['name'],

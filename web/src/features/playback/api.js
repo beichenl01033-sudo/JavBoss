@@ -1,6 +1,7 @@
 import { apiFetch, apiError, jsonHeaders } from '@/api/client'
 
 const subtitleSelectionSaves = new Map()
+const rotationSaves = new Map()
 
 export async function fetchVideoPreview(videoId, locationId, second, signal) {
   const params = new URLSearchParams({ second: String(second) })
@@ -35,6 +36,30 @@ export function updateVideoSubtitleSelection(videoId, track) {
   subtitleSelectionSaves.set(videoId, pending)
   const clear = () => {
     if (subtitleSelectionSaves.get(videoId) === pending) subtitleSelectionSaves.delete(videoId)
+  }
+  pending.then(clear, clear)
+  return pending
+}
+
+// Quick repeated rotations must reach the server in order.
+export function updateVideoRotation(videoId, rotation) {
+  const previous = rotationSaves.get(videoId) || Promise.resolve()
+  const pending = previous
+    .catch(() => {})
+    .then(async () => {
+      const res = await apiFetch(`/videos/${videoId}/rotation`, {
+        method: 'PATCH',
+        headers: jsonHeaders,
+        body: JSON.stringify({ rotation }),
+        keepalive: true,
+        signal: AbortSignal.timeout(10000),
+      })
+      if (!res.ok) throw await apiError(res)
+      return res.json()
+    })
+  rotationSaves.set(videoId, pending)
+  const clear = () => {
+    if (rotationSaves.get(videoId) === pending) rotationSaves.delete(videoId)
   }
   pending.then(clear, clear)
   return pending

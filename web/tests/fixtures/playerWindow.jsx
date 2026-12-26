@@ -6,7 +6,11 @@ import '@/index.css'
 
 const videos = [
   { id: 1, filename: 'First video' },
-  { id: 2, filename: 'Second video' },
+  {
+    id: 2,
+    filename: 'Second video',
+    ...(new URLSearchParams(window.location.search).has('rotation') ? { rotation: 270 } : {}),
+  },
 ]
 window.streamRequests = []
 window.appErrors = []
