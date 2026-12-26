@@ -97,6 +97,15 @@ func TestHighlightNavigationAndPreviewWithMPV(t *testing.T) {
 	command("script-message-to", "javboss_control", "previous-highlight")
 	waitMPVTestProperty(t, endpoint, "playlist-pos", float64(0))
 	position(1.7, 3)
+	command("script-message-to", "javboss_control", "previous-highlight")
+	position(0, 1)
+	// Manual stepping wraps from the first mark to the last video's last mark and back.
+	command("script-message-to", "javboss_control", "previous-highlight")
+	waitMPVTestProperty(t, endpoint, "playlist-pos", float64(1))
+	position(3.7, 5)
+	command("script-message-to", "javboss_control", "next-highlight")
+	waitMPVTestProperty(t, endpoint, "playlist-pos", float64(0))
+	position(0, 1)
 	// The same queue automatically previews all marks and stops on the final mark.
 	for i := range items {
 		items[i].Options.HighlightPreviewSeconds = 0.4
@@ -140,6 +149,13 @@ func TestHighlightNavigationAndPreviewWithMPV(t *testing.T) {
 		t.Fatalf("point metadata lost duplicate path: %v", metadata)
 	}
 	command("script-message-to", "javboss_control", "previous-highlight")
+	waitMPVTestProperty(t, endpoint, "playlist-pos", float64(0))
+	position(0, 1)
+	// Highlight rows wrap around both ends as well.
+	command("script-message-to", "javboss_control", "previous-highlight")
+	waitMPVTestProperty(t, endpoint, "playlist-pos", float64(2))
+	position(3.7, 5)
+	command("script-message-to", "javboss_control", "next-highlight")
 	waitMPVTestProperty(t, endpoint, "playlist-pos", float64(0))
 	position(0, 1)
 	// Jump over an arbitrary row, then move back across a video boundary.

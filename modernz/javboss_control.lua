@@ -16,6 +16,7 @@ local highlight_raw = nil
 local review_index = 1
 local review_transition = false
 local pending_last_highlight = false
+local pending_first_highlight = false
 local clip_a = nil
 local clip_b = nil
 local clip_request_sequence = 0
@@ -293,16 +294,19 @@ local function current_playlist_point()
     return mp.get_property_native("user-data/javboss/playlist-highlights/" .. tostring(id))
 end
 
+local function wrap_notice(direction)
+    osd(direction > 0 and "已回到第一个亮点" or "已跳到最后一个亮点")
+end
+
+-- Manual stepping wraps around both ends; automatic preview still stops at the end.
 local function step_playlist_point(direction)
     local position = mp.get_property_number("playlist-pos", 0) or 0
     local count = mp.get_property_number("playlist-count", 1) or 1
-    local target = position + direction
-    if target >= 0 and target < count then
-        review_transition = true
-        mp.commandv("playlist-play-index", target)
-    else
-        osd(direction > 0 and "已到最后一个亮点" or "已到第一个亮点")
-    end
+    if count < 1 then return end
+    local target = (position + direction) % count
+    if target ~= position + direction then wrap_notice(direction) end
+    review_transition = true
+    mp.commandv("playlist-play-index", target)
 end
 
 local function seek_highlight(index)
@@ -353,8 +357,14 @@ local function step_highlight(direction)
     if (direction > 0 and position + 1 < count) or (direction < 0 and position > 0) then
         pending_last_highlight = direction < 0
         mp.commandv(direction > 0 and "playlist-next" or "playlist-prev", "force")
+    elseif count > 1 then
+        pending_first_highlight = direction > 0
+        pending_last_highlight = direction < 0
+        wrap_notice(direction)
+        mp.commandv("playlist-play-index", direction > 0 and 0 or count - 1)
     else
-        osd(direction > 0 and "已到最后一个亮点" or "已到第一个亮点")
+        seek_highlight(direction > 0 and 1 or #highlights)
+        wrap_notice(direction)
     end
 end
 
@@ -740,9 +750,12 @@ mp.register_event("file-loaded", function()
             review_index = tonumber(point.number) or 1
         elseif pending_last_highlight then
             seek_highlight(#highlights)
+        elseif pending_first_highlight then
+            seek_highlight(1)
         end
     end
     pending_last_highlight = false
+    pending_first_highlight = false
 end)
 
 -- Observe media time: pausing and NAS buffering do not consume preview duration.
