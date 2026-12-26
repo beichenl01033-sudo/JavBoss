@@ -168,6 +168,7 @@ func (m *Manager) StopDirectoryScan(dir models.Directory) bool {
 	if !session.stopping {
 		session.stopping = true
 		session.cancel()
+		noteDirectoryScanAttempt(dir.ID, time.Now())
 	}
 	return true
 }

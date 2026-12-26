@@ -12,6 +12,7 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import ExtensionTokenSettings from '@/features/auth/components/ExtensionTokenSettings'
 import LtxCatalogSettings from '@/features/ltx/components/LtxCatalogSettings'
 import DirectoryManager from '@/features/directories/components/DirectoryManager'
+import DirectoryAutoScanSettings from '@/features/directories/components/DirectoryAutoScanSettings'
 import AppModal from '@/shared/ui/AppModal'
 import SegmentedControl from '@/shared/ui/SegmentedControl'
 import PlayerSettingsModal from '@/features/settings/components/PlayerSettingsModal'
@@ -1234,6 +1235,9 @@ export default function GlobalSettingsModal({
           onRefresh={onRefreshDirectories}
           serverOS={serverOS}
         />
+        <div className="mt-4">
+          <DirectoryAutoScanSettings />
+        </div>
       </section>
     </div>
   )

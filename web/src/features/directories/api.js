@@ -132,3 +132,19 @@ export async function fetchDirectoryDuplicates(id, { signal } = {}) {
   if (!res.ok) throw await apiError(res)
   return res.json()
 }
+
+export async function fetchAutoScanSettings(signal) {
+  const res = await apiFetch('/directories/auto-scan', { cache: 'no-store', signal })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}
+
+export async function updateAutoScanSettings({ enabled, interval_minutes }) {
+  const res = await apiFetch('/directories/auto-scan', {
+    method: 'PATCH',
+    headers: jsonHeaders,
+    body: JSON.stringify({ enabled, interval_minutes }),
+  })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}

@@ -83,6 +83,8 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.GET("/directories", listDirectories)
 	router.POST("/directories", createDirectory)
 	router.GET("/directories/browse", browseDirectories)
+	router.GET("/directories/auto-scan", directoryAutoScanSettings)
+	router.PATCH("/directories/auto-scan", directoryAutoScanSettings)
 	router.POST("/directories/:id/process", processDirectory)
 	router.POST("/directories/:id/scan", scanDirectory)
 	router.POST("/directories/:id/scan/stop", stopDirectoryScan)

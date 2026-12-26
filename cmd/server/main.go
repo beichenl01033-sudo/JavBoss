@@ -257,6 +257,7 @@ func run() int {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
+			directory.StartAutomaticDirectoryScanScheduler(ctx, 30*time.Second)
 			download.Start(ctx)
 			enrichment.StartIdolProfileEnrichment(ctx, time.Minute)
 			enrichment.StartIdolAvatarEnrichment(ctx, time.Minute)

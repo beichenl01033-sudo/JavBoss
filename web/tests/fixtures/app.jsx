@@ -82,6 +82,7 @@ const updateProviderBaseURL = (provider, body) => {
     domain: provider.domain,
   })
 }
+const autoScan = { enabled: true, interval_minutes: 60 }
 window.fetch = async (input, init = {}) => {
   const url = new URL(input, location.origin)
   window.requests.push({ url: url.pathname + url.search, method: init.method || 'GET' })
@@ -93,6 +94,10 @@ window.fetch = async (input, init = {}) => {
   }
   if (url.pathname === '/directories')
     return Response.json([{ id: 1, path: '/videos', enabled: true }])
+  if (url.pathname === '/directories/auto-scan') {
+    if (init.body) Object.assign(autoScan, JSON.parse(init.body))
+    return Response.json(autoScan)
+  }
   if (url.pathname === '/videos') return Response.json({ items: [], total: 0 })
   if (url.pathname === '/videos/watched-time') return Response.json({ videos: [], javs: [] })
   if (url.pathname === '/downloads')
