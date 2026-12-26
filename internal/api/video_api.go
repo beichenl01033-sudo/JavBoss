@@ -557,6 +557,8 @@ var playMPVPlaylistFrom = mpv.PlayPlaylistFrom
 // while retaining all of that video's marks in the resulting playlist.
 // preview_seconds=0 selects manual playback; 0<preview_seconds<=600 auto-advances
 // marks. lead_seconds (0..60) adds context before each mark. Both require MPV.
+// Other entries whose location or file no longer exists are skipped and counted
+// in skipped; a missing start entry fails with 404.
 func playVideoPlaylist(c *gin.Context) {
 	if common.ContainerMode() {
 		respondLocalizedError(c, http.StatusNotImplemented, "当前部署模式已禁用外部播放器", "External playback is disabled")
@@ -592,6 +594,17 @@ func playVideoPlaylist(c *gin.Context) {
 	}
 	items := make([]mpv.PlaylistItem, 0, len(req.Items))
 	playlistStartIndex := req.StartIndex
+	skipped := 0
+	// Files deleted outside JavBoss keep their records until the next scan. They
+	// must not block the rest of a queue started from another video.
+	skipMissing := func(videoIndex int) bool {
+		if videoIndex == req.StartIndex {
+			respondLocalizedError(c, http.StatusNotFound, "这个视频的文件已不存在或所在目录暂时无法访问，请检查后重新扫描目录", "This video's file is missing or its directory is unavailable; check it and rescan the directory")
+			return false
+		}
+		skipped++
+		return true
+	}
 	if req.HighlightMode && (req.Player == "system" || req.PreviewSeconds < 0 || req.PreviewSeconds > 600 || req.LeadSeconds < 0 || req.LeadSeconds > 60) {
 		respondLocalizedError(c, http.StatusBadRequest, "亮点播放参数无效（仅支持 MPV）", "Invalid highlight playback options (MPV only)")
 		return
@@ -619,7 +632,9 @@ func playVideoPlaylist(c *gin.Context) {
 			return
 		}
 		if location == nil {
-			respondLocalizedError(c, http.StatusNotFound, "播放列表中的视频文件位置不存在", "A video location in the playlist does not exist")
+			if skipMissing(videoIndex) {
+				continue
+			}
 			return
 		}
 
@@ -630,7 +645,9 @@ func playVideoPlaylist(c *gin.Context) {
 		}
 		if _, err := os.Stat(fullPath); err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				respondLocalizedError(c, http.StatusNotFound, "播放列表中的视频文件不存在", "A video file in the playlist does not exist")
+				if skipMissing(videoIndex) {
+					continue
+				}
 			} else {
 				logging.Error("stat playlist video file error: %v", err)
 				respondLocalizedError(c, http.StatusInternalServerError, "读取播放列表中的视频文件失败", "Failed to inspect a video file in the playlist")
@@ -693,6 +710,9 @@ func playVideoPlaylist(c *gin.Context) {
 			},
 		}
 		if !req.HighlightMode {
+			if videoIndex == req.StartIndex {
+				playlistStartIndex = len(items)
+			}
 			items = append(items, baseItem)
 			continue
 		}
@@ -719,7 +739,7 @@ func playVideoPlaylist(c *gin.Context) {
 			respondLocalizedError(c, http.StatusInternalServerError, "使用系统播放器打开播放列表失败，请检查 M3U8 文件关联", "Failed to open playlist with the system player; check the M3U8 file association")
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": "ok", "count": len(items)})
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "count": len(items), "skipped": skipped})
 		return
 	}
 
@@ -732,7 +752,7 @@ func playVideoPlaylist(c *gin.Context) {
 		respondLocalizedError(c, http.StatusInternalServerError, "播放列表启动失败", "Failed to start playlist")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "count": len(items), "video_count": len(req.Items)})
+	c.JSON(http.StatusOK, gin.H{"status": "ok", "count": len(items), "video_count": len(req.Items) - skipped, "skipped": skipped})
 }
 
 func formatHighlightTimestamp(seconds float64) string {

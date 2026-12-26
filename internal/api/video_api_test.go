@@ -738,7 +738,7 @@ func TestSystemPlaylistResolvesSelectedLocationsBeforeOpening(t *testing.T) {
 		status               int
 	}{
 		{"ordered copies", "system", "127.0.0.1:1234", locations[0], 200},
-		{"missing location", "system", "127.0.0.1:1234", 99999, 404},
+		{"missing queued location is skipped", "system", "127.0.0.1:1234", 99999, 200},
 		{"unknown player", "browser", "127.0.0.1:1234", locations[0], 400},
 		{"remote system player", "system", "192.168.1.25:1234", locations[0], 403},
 	} {
@@ -755,7 +755,11 @@ func TestSystemPlaylistResolvesSelectedLocationsBeforeOpening(t *testing.T) {
 			if w.Code != tc.status {
 				t.Fatalf("status %d, want %d: %s", w.Code, tc.status, w.Body.String())
 			}
-			if tc.status == 200 {
+			if tc.location == 99999 {
+				if len(opened) != 1 || opened[0] != filepath.Join(dirPath, "second.mp4") || !strings.Contains(w.Body.String(), `"skipped":1`) {
+					t.Fatalf("missing location was not skipped: %v %s", opened, w.Body.String())
+				}
+			} else if tc.status == 200 {
 				if len(opened) != 2 || opened[0] != filepath.Join(dirPath, "second.mp4") || opened[1] != filepath.Join(dirPath, "first.mp4") {
 					t.Fatalf("wrong locations/order: %v", opened)
 				}
@@ -927,5 +931,98 @@ func TestDeleteVideoLocationMissingFiles(t *testing.T) {
 				t.Fatalf("other file affected: %q %v", data, err)
 			}
 		})
+	}
+}
+
+func TestMPVPlaylistSkipsFilesDeletedOutsideJavBoss(t *testing.T) {
+	deps := newTestDependencies()
+	t.Setenv("JAVBOSS_CONTAINER", "false")
+	dirPath := t.TempDir()
+	database, err := dbpkg.Open(filepath.Join(dirPath, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	previousPlay := playMPVPlaylistFrom
+	deps.database = database
+	deps.bindDatabase(t)
+	t.Cleanup(func() {
+		playMPVPlaylistFrom = previousPlay
+		if sqlDB, dbErr := database.DB(); dbErr == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	dir := models.Directory{Path: dirPath}
+	if err := database.Create(&dir).Error; err != nil {
+		t.Fatal(err)
+	}
+	items := make([]videoPlaylistItemRequest, 0, 4)
+	for index, name := range []string{"first.mp4", "deleted.mp4", "third.mp4", "fourth.mp4"} {
+		video := models.Video{Fingerprint: "playlist-missing-" + strconv.Itoa(index)}
+		if err := database.Create(&video).Error; err != nil {
+			t.Fatal(err)
+		}
+		if name != "deleted.mp4" {
+			if err := os.WriteFile(filepath.Join(dirPath, name), []byte("video"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		location, err := dbpkg.Default().UpsertVideoLocation(context.Background(), video.ID, dir.ID, name, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		items = append(items, videoPlaylistItemRequest{VideoID: video.ID, LocationID: location.ID})
+	}
+	// A location already removed by a rescan while the page still lists it.
+	items = append(items, videoPlaylistItemRequest{VideoID: items[0].VideoID, LocationID: 99999})
+
+	var captured []mpv.PlaylistItem
+	capturedStart := -1
+	playMPVPlaylistFrom = func(items []mpv.PlaylistItem, startIndex int) error {
+		captured, capturedStart = items, startIndex
+		return nil
+	}
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.POST("/videos/playlist", playVideoPlaylist)
+	play := func(start int) *httptest.ResponseRecorder {
+		captured, capturedStart = nil, -1
+		body, _ := json.Marshal(videoPlaylistRequest{Player: "mpv", Items: items, StartIndex: start})
+		req := httptest.NewRequest(http.MethodPost, "/videos/playlist", strings.NewReader(string(body)))
+		req.RemoteAddr = "127.0.0.1:1234"
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+
+	w := play(2)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	var result struct {
+		Count      int `json:"count"`
+		VideoCount int `json:"video_count"`
+		Skipped    int `json:"skipped"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result != (struct {
+		Count      int `json:"count"`
+		VideoCount int `json:"video_count"`
+		Skipped    int `json:"skipped"`
+	}{3, 3, 2}) {
+		t.Fatalf("result = %+v", result)
+	}
+	names := make([]string, len(captured))
+	for i, item := range captured {
+		names[i] = filepath.Base(item.Path)
+	}
+	if strings.Join(names, ",") != "first.mp4,third.mp4,fourth.mp4" || capturedStart != 1 {
+		t.Fatalf("playlist = %v start %d", names, capturedStart)
+	}
+
+	w = play(1)
+	if w.Code != http.StatusNotFound || captured != nil || !strings.Contains(w.Body.String(), "rescan") {
+		t.Fatalf("missing start entry: status %d played=%v body=%s", w.Code, captured != nil, w.Body.String())
 	}
 }

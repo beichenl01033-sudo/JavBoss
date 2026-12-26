@@ -92,10 +92,12 @@ export default function HighlightToolbar({ query, only, without, onFilterChange 
         signal: request.signal,
       })
       if (!request.signal.aborted) {
+        const opened = result.video_count ?? videos.length
+        const skipped = Number(result.skipped) || 0
         setMessage(
           zh(
-            `已在 MPV 中打开 ${videos.length} 个视频、${result.count} 条亮点`,
-            `Opened ${result.count} highlights from ${videos.length} videos in MPV`
+            `已在 MPV 中打开 ${opened} 个视频、${result.count} 条亮点${skipped ? `，跳过 ${skipped} 个已不存在的文件` : ''}`,
+            `Opened ${result.count} highlights from ${opened} videos in MPV${skipped ? `; skipped ${skipped} missing files` : ''}`
           )
         )
         setSnapshot(null)

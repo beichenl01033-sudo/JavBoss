@@ -35,7 +35,7 @@ test(
         if (url.pathname === '/videos') return Response.json({items:window.videoRows,total:3});
         if (url.pathname === '/videos/playlist') {
           window.playlistRequests.push(JSON.parse(init.body));
-          return Response.json({count:JSON.parse(init.body).items.length});
+          return Response.json({count:JSON.parse(init.body).items.length, skipped:window.playlistSkipped || 0});
         }
         if (url.pathname.endsWith('/streams')) {
           window.streamRequests.push(url.pathname + url.search);
@@ -451,6 +451,14 @@ test(
       await evaluate('window.playlistRequests.at(-1).items.map(item => item.location_id)'),
       [11, 12, 13]
     )
+    // Files deleted outside JavBoss are skipped by the server; the queue still starts.
+    await evaluate(
+      `window.playlistSkipped = 1; document.querySelectorAll('.video-card')[2].querySelector('button[aria-label="Play"]').click()`
+    )
+    await waitFor(
+      `window.playlistRequests.at(-1)?.start_index === 2 && document.body.textContent.includes('Skipped 1 missing files; rescan the directory to remove them from the list')`
+    )
+    await evaluate('window.playlistSkipped = 0')
     const mpvPlaylistRequestCount = await evaluate('window.playlistRequests.length')
     await evaluate(`{
       window.testStore.setState(state => ({config:{...state.config, default_player:'browser', mpv_enabled:'false'}}));

@@ -357,8 +357,21 @@ export default function usePlayback({ showCenterToast, showToast }) {
       }
       const result = await playVideoPlaylist(targets, player, normalizedStartIndex)
       const count = Number(result?.count) || targets.length
+      const skipped = Number(result?.skipped) || 0
+      const skippedNotice = skipped
+        ? zh(
+            `已跳过 ${skipped} 个已不存在的文件，重新扫描目录后会从列表移除`,
+            `Skipped ${skipped} missing files; rescan the directory to remove them from the list`
+          )
+        : ''
       if (announce) {
-        showToast(zh(`已将 ${count} 个视频加入播放列表`, `Added ${count} videos to the playlist`))
+        const added = zh(
+          `已将 ${count} 个视频加入播放列表`,
+          `Added ${count} videos to the playlist`
+        )
+        showToast(skippedNotice ? `${added}${zh('；', '. ')}${skippedNotice}` : added)
+      } else if (skippedNotice) {
+        showToast(skippedNotice)
       }
       return true
     },
