@@ -18,6 +18,7 @@ import {
 import { zh } from '@/utils/i18n'
 import { getIdolDisplayName } from '@/utils/javIdol'
 import { filterPinScope } from '@/state/pinnedFilters'
+import useLiveSearch from '@/navigation/useLiveSearch'
 
 export default function useLibraryFilters({
   saveScrollBeforeUrlStateChange,
@@ -167,12 +168,13 @@ export default function useLibraryFilters({
     [saveScrollBeforeUrlStateChange]
   )
 
+  // A live commit stores the trimmed draft; keep the space the user is typing.
   useEffect(() => {
-    setSearchInput(searchTerm)
+    setSearchInput((current) => (current.trim() === searchTerm ? current : searchTerm))
   }, [searchTerm, setSearchInput])
 
   useEffect(() => {
-    setJavSearchInput(javSearchTerm)
+    setJavSearchInput((current) => (current.trim() === javSearchTerm ? current : javSearchTerm))
   }, [javSearchTerm, setJavSearchInput])
 
   const displayJavTagOptions = useMemo(
@@ -605,30 +607,53 @@ export default function useLibraryFilters({
     updateVideoFilters,
   ])
 
+  const videoSearch = useLiveSearch({
+    commit: (term, options) =>
+      useStore
+        .getState()
+        .updateQuery({ viewMode: 'video', searchTerm: term, videoTempSort: '', page: 1 }, options),
+    getCommitted: () => useStore.getState().searchTerm,
+    getDraft: () => searchInput || '',
+  })
+  const javSearch = useLiveSearch({
+    commit: (term, options) =>
+      useStore.getState().updateQuery(
+        {
+          viewMode: 'jav',
+          videoTempSort: '',
+          javTempSort: '',
+          idolTempSort: '',
+          javSearchTerm: term,
+          javPage: 1,
+          idolPage: 1,
+          studioPage: 1,
+          seriesPage: 1,
+        },
+        options
+      ),
+    getCommitted: () => useStore.getState().javSearchTerm,
+    getDraft: () => javSearchInput || '',
+  })
+
   const submitSearch = (e) => {
     e?.preventDefault()
-    const nextSearch = (searchInput || '').trim()
-    useStore.getState().updateQuery({
-      viewMode: 'video',
-      searchTerm: nextSearch,
-      videoTempSort: '',
-      page: 1,
-    })
+    videoSearch.submit(searchInput || '')
   }
 
   const submitJavSearch = (e) => {
     e?.preventDefault()
-    useStore.getState().updateQuery({
-      viewMode: 'jav',
-      videoTempSort: '',
-      javTempSort: '',
-      idolTempSort: '',
-      javSearchTerm: (javSearchInput || '').trim(),
-      javPage: 1,
-      idolPage: 1,
-      studioPage: 1,
-      seriesPage: 1,
-    })
+    javSearch.submit(javSearchInput || '')
+  }
+
+  // IME composition updates the draft only; the composed text is searched on commit.
+  const changeSearchInput = (value, { composing = false } = {}) => {
+    setSearchInput(value)
+    if (!composing) videoSearch.schedule(value)
+  }
+
+  const changeJavSearchInput = (value, { composing = false } = {}) => {
+    setJavSearchInput(value)
+    if (!composing) javSearch.schedule(value)
   }
 
   const handleApplyJavTags = useCallback(
@@ -740,6 +765,8 @@ export default function useLibraryFilters({
     handleClearActiveFilters,
     submitSearch,
     submitJavSearch,
+    changeSearchInput,
+    changeJavSearchInput,
     handleApplyJavQuery,
   }
 }

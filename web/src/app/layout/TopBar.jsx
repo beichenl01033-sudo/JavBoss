@@ -555,7 +555,12 @@ export default function TopBar({
                 readOnly={filterItems.some(
                   (item) => item.pinned && item.key === (isJavMode ? 'jav-search' : 'video-search')
                 )}
-                onChange={(event) => onSearchInputChange?.(event.target.value)}
+                onChange={(event) =>
+                  onSearchInputChange?.(event.target.value, {
+                    composing: event.nativeEvent.isComposing,
+                  })
+                }
+                onCompositionEnd={(event) => onSearchInputChange?.(event.currentTarget.value)}
                 placeholder={placeholder}
                 aria-label={placeholder}
               />

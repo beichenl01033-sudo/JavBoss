@@ -245,6 +245,8 @@ export default function App() {
     handleClearActiveFilters,
     submitSearch,
     submitJavSearch,
+    changeSearchInput,
+    changeJavSearchInput,
     handleApplyJavQuery,
   } = useLibraryFilters({
     saveScrollBeforeUrlStateChange,
@@ -716,7 +718,7 @@ export default function App() {
         onRandomClick={
           !isJavMode ? handleVideoRandomClick : javTab === 'list' ? handleJavRandomClick : null
         }
-        onSearchInputChange={isJavMode ? setJavSearchInput : setSearchInput}
+        onSearchInputChange={isJavMode ? changeJavSearchInput : changeSearchInput}
         onSubmitSearch={isJavMode ? submitJavSearch : submitSearch}
         searchHref={searchHref}
         searchInput={searchInput}
