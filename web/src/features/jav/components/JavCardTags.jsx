@@ -17,13 +17,20 @@ export function JavCoverImage({ src, alt, portrait = false, cropPosition }) {
     <img
       src={src}
       alt={alt}
-      className={`h-full w-full ${portrait ? 'object-cover object-right' : 'object-contain object-top'}`}
+      className={`relative h-full w-full ${portrait ? 'object-cover object-right' : 'object-contain object-top'}`}
       style={
         portrait
           ? { objectPosition: `${normalizeCoverCropPosition(cropPosition) * 100}% center` }
           : undefined
       }
       loading="lazy"
+      // Lets alternate styles replace the browser's broken-image icon.
+      onError={(event) => {
+        event.currentTarget.dataset.failed = 'true'
+      }}
+      onLoad={(event) => {
+        delete event.currentTarget.dataset.failed
+      }}
     />
   )
 }
@@ -184,7 +191,7 @@ export function IdolTagList({
           <a
             key={idol.id || idol.name}
             href={buildIdolFilterHref(idol)}
-            className={`rounded-full bg-purple-100 font-medium text-purple-700 transition hover:bg-purple-200 dark:bg-purple-900 dark:text-purple-300 dark:hover:bg-purple-900 ${tagSizeClassName}`}
+            className={`jav-idol-chip rounded-full bg-purple-100 font-medium text-purple-700 transition hover:bg-purple-200 dark:bg-purple-900 dark:text-purple-300 dark:hover:bg-purple-900 ${tagSizeClassName}`}
             onMouseEnter={(event) => onIdolHoverStart(idol, event)}
             onMouseLeave={onIdolHoverEnd}
             onClick={(event) => onFilterLinkClick(event, () => onIdolClick?.(idol))}

@@ -15,6 +15,7 @@ import { fetchJavPrefixes } from '@/features/jav/api'
 import JavPrefixModal from '@/features/jav/components/JavPrefixModal'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
+import UiStyleToggle from '@/app/layout/UiStyleToggle'
 
 const tabs = [
   { id: 'video', label: zh('视频', 'Video'), icon: VideoLibraryOutlinedIcon },
@@ -138,6 +139,7 @@ export default function SideTabs({
       </nav>
 
       <div className="side-tabs__tools">
+        <UiStyleToggle />
         <RailButton
           className="w-full"
           icon={DisplaySettingsOutlinedIcon}

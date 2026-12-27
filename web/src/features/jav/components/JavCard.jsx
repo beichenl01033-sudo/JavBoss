@@ -33,6 +33,20 @@ import WatchTimeIcons from '@/features/playback/components/WatchTimeIcons'
 import HighlightBadge from '@/features/highlights/components/HighlightBadge'
 import LtxBadges from '@/features/ltx/components/LtxBadges'
 
+// Split at the last hyphen so the LTX style can stack the prefix above the number.
+function PlaceholderCode({ code }) {
+  const text = code || zh('未知番号', 'Unknown code')
+  const split = code ? code.lastIndexOf('-') : -1
+  if (split <= 0) return <span className="jav-card__placeholder-code">{text}</span>
+  return (
+    <span className="jav-card__placeholder-code">
+      <span>{text.slice(0, split)}</span>
+      <span className="jav-card__placeholder-separator">-</span>
+      <span>{text.slice(split + 1)}</span>
+    </span>
+  )
+}
+
 function JavCard(props) {
   const {
     portrait = false,
@@ -193,7 +207,7 @@ function JavCard(props) {
         style={portrait ? { containerType: 'inline-size' } : undefined}
       >
         <div
-          className={`card-hover-scope group relative shrink-0 overflow-hidden bg-white dark:bg-ui-surface ${favoriteRatingEditing ? 'jav-card-rating-editing' : ''}`}
+          className={`jav-card__cover card-hover-scope group relative shrink-0 overflow-hidden bg-white dark:bg-ui-surface ${favoriteRatingEditing ? 'jav-card-rating-editing' : ''}`}
           style={{ aspectRatio: portrait ? `100 / ${coverAspectPercent}` : '800 / 538' }}
         >
           <HighlightBadge videos={item?.videos || []} className="absolute bottom-12 left-2 z-10" />
@@ -203,6 +217,11 @@ function JavCard(props) {
             className="absolute right-2 top-10 z-20"
           />
           {cover ? (
+            <div className="jav-card__cover-fallback jav-card__placeholder" aria-hidden="true">
+              <PlaceholderCode code={item?.code} />
+            </div>
+          ) : null}
+          {cover ? (
             <JavCoverImage
               src={cover}
               alt={item?.code || zh('JAV 封面', 'JAV cover')}
@@ -210,10 +229,16 @@ function JavCard(props) {
               cropPosition={item?.cover_crop_position}
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-gray-100 to-gray-200 text-lg font-semibold text-gray-600 dark:from-ui-muted dark:to-ui-hover dark:text-ui-secondary">
-              {item?.code || zh('未知番号', 'Unknown code')}
+            <div className="jav-card__placeholder flex h-full w-full items-center justify-center bg-gradient-to-br from-gray-100 to-gray-200 text-lg font-semibold text-gray-600 dark:from-ui-muted dark:to-ui-hover dark:text-ui-secondary">
+              <PlaceholderCode code={item?.code} />
             </div>
           )}
+          {/* Shown only by the LTX style, which moves the code onto the cover. */}
+          {codeText ? (
+            <span className="jav-card__code-badge" aria-hidden="true">
+              {codeText}
+            </span>
+          ) : null}
           <button
             type="button"
             className="jav-card-cover-action card-modal-trigger absolute inset-0 z-[1] cursor-pointer"
@@ -241,7 +266,7 @@ function JavCard(props) {
             </button>
           </div>
           <div
-            className="absolute left-2 top-2 z-10 flex items-center gap-1"
+            className="jav-card__rating absolute left-2 top-2 z-10 flex items-center gap-1"
             onMouseLeave={() => {
               setFavoriteRatingEditing(false)
               setFavoriteRatingPreview(null)
@@ -524,9 +549,11 @@ function JavCard(props) {
             </div>
           ) : null}
         </div>
-        <div className={`flex flex-1 flex-col gap-2 py-3 ${portrait ? 'px-2' : 'px-3'}`}>
+        <div
+          className={`jav-card__info flex flex-1 flex-col gap-2 py-3 ${portrait ? 'px-2' : 'px-3'}`}
+        >
           <div
-            className={`leading-tight ${portrait ? 'text-[13px]' : 'text-sm'}`}
+            className={`jav-card__title leading-tight ${portrait ? 'text-[13px]' : 'text-sm'}`}
             title={titleText}
             style={titleClampStyle}
           >
@@ -534,7 +561,7 @@ function JavCard(props) {
               <>
                 <span className="inline-flex items-center gap-1 align-baseline">
                   {codeText ? (
-                    <span className="font-semibold text-gray-800 [text-box:trim-both_cap_alphabetic] dark:text-ui-text">
+                    <span className="jav-card__code-text font-semibold text-gray-800 [text-box:trim-both_cap_alphabetic] dark:text-ui-text">
                       {codeText}
                     </span>
                   ) : null}
@@ -555,7 +582,9 @@ function JavCard(props) {
                 </span>{' '}
               </>
             ) : null}
-            <span className="font-medium text-gray-800 dark:text-ui-text">{mainTitle}</span>
+            <span className="jav-card__main-title font-medium text-gray-800 dark:text-ui-text">
+              {mainTitle}
+            </span>
           </div>
           <div
             className={`flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? 'jav-card-portrait-timing -my-0.5' : 'gap-2'}`}

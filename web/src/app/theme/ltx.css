@@ -1,0 +1,229 @@
+/* LTX-inspired look. Every rule is scoped to html[data-ui-style='ltx'], which
+   the side-rail toggle sets; without it the default style is unchanged. */
+
+.jav-card__code-badge,
+.jav-card__cover-fallback {
+  display: none;
+}
+
+/* :root.dark[data-ui-style] outranks theme.css's :root.dark, so no layer is needed. */
+:root.dark[data-ui-style='ltx'] {
+  --ui-primary: #3762d6;
+  --ui-primary-hover: #2d52b5;
+  --ui-canvas: 11 11 13;
+  --ui-navigation: 15 15 18;
+  --ui-surface: 22 22 26;
+  --ui-muted: 29 29 34;
+  --ui-hover: 36 36 42;
+  --ui-border: 38 38 45;
+  --ui-text: 237 237 240;
+  --ui-secondary: 161 161 170;
+  --ui-faint: 113 113 122;
+  --theme-action-blue: 55 98 214;
+  --theme-action-blue-hover: 45 82 181;
+  --theme-blue-surface: #19213a;
+  --theme-blue-hover: #20294a;
+  --theme-blue-text: #9db7ff;
+  --theme-blue-border: #2c3d6b;
+  --ltx-accent: #f43f5e;
+  --ltx-accent-text: #fb7185;
+  --ltx-accent-surface: rgba(244, 63, 94, 0.12);
+  --ltx-radius: 12px;
+}
+
+:root[data-ui-style='ltx'] body {
+  font-family:
+    'Noto Sans SC',
+    'PingFang SC',
+    'Microsoft YaHei',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+
+/* Navigation */
+:root[data-ui-style='ltx'] .filter-topbar {
+  background: rgb(var(--ui-navigation));
+  backdrop-filter: none;
+}
+
+:root[data-ui-style='ltx'] .filter-topbar__brand {
+  color: var(--ltx-accent-text);
+}
+
+:root[data-ui-style='ltx'] .side-tabs {
+  background: rgb(var(--ui-navigation));
+  box-shadow: none;
+}
+
+:root[data-ui-style='ltx'] .side-tabs__button:hover {
+  background: rgb(var(--ui-hover));
+  color: rgb(var(--ui-text));
+}
+
+:root[data-ui-style='ltx'] .side-tabs__button--active,
+:root[data-ui-style='ltx'] .side-tabs__button--active:hover,
+:root[data-ui-style='ltx'] .ui-style-toggle--active {
+  background: var(--ltx-accent-surface);
+  color: var(--ltx-accent-text);
+  box-shadow: none;
+}
+
+:root[data-ui-style='ltx'] .side-tabs__button--active::before {
+  background: var(--ltx-accent);
+}
+
+/* Controls: pill buttons and softer fields, as on the LTX site. */
+:root[data-ui-style='ltx'] .filter-action-button,
+:root[data-ui-style='ltx'] .directory-filter,
+:root[data-ui-style='ltx'] .favorite-rating-filter {
+  border-radius: 999px;
+  background: rgb(var(--ui-surface));
+  box-shadow: none;
+}
+
+:root[data-ui-style='ltx'] .filter-action-button:hover,
+:root[data-ui-style='ltx'] .filter-action-button--active {
+  border-color: rgb(var(--ui-border));
+  background: rgb(var(--ui-hover));
+  color: rgb(var(--ui-text));
+}
+
+:root[data-ui-style='ltx'] .filter-search {
+  border-radius: 12px;
+  background: rgb(var(--ui-surface));
+  box-shadow: none;
+}
+
+:root[data-ui-style='ltx'] .filter-search:focus-within {
+  border-color: #3a3a44;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.05);
+}
+
+:root[data-ui-style='ltx'] .pagination-button,
+:root[data-ui-style='ltx'] .pagination-sort-button {
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+:root[data-ui-style='ltx'] .sticky-pagination {
+  background: rgb(var(--ui-canvas));
+}
+
+/* JAV cards */
+:root[data-ui-style='ltx'] .jav-card {
+  border-color: #222228;
+  border-radius: var(--ltx-radius);
+  background: rgb(var(--ui-surface));
+  box-shadow: none;
+  transition:
+    border-color 150ms ease,
+    transform 150ms ease;
+}
+
+:root[data-ui-style='ltx'] .jav-card:hover {
+  border-color: #3a3a44;
+  transform: translateY(-1px);
+}
+
+:root[data-ui-style='ltx'] .jav-card__cover {
+  background: #101013;
+}
+
+:root[data-ui-style='ltx'] .jav-card__code-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 10;
+  display: block;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.78);
+  padding: 3px 7px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The code badge takes the top-left corner; the rating moves below it. */
+:root[data-ui-style='ltx'] .jav-card__rating {
+  top: 34px;
+}
+
+:root[data-ui-style='ltx'] .jav-card__code-text {
+  display: none;
+}
+
+:root[data-ui-style='ltx'] .jav-card__main-title {
+  color: rgb(var(--ui-text));
+  font-weight: 700;
+}
+
+:root[data-ui-style='ltx'] .jav-card__info {
+  gap: 6px;
+}
+
+:root[data-ui-style='ltx'] .jav-card__info > :not(.jav-card__title) {
+  color: rgb(var(--ui-faint));
+}
+
+:root[data-ui-style='ltx'] .jav-card__cover-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-ui-style='ltx'] .jav-card__cover img[data-failed='true'] {
+  visibility: hidden;
+}
+
+:root[data-ui-style='ltx'] .jav-card__placeholder {
+  background-color: #111115;
+  background-image: none;
+  color: #2c2c34;
+}
+
+:root[data-ui-style='ltx'] .jav-card__placeholder-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: clamp(1.25rem, 18cqi, 2.25rem);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+}
+
+:root[data-ui-style='ltx'] .jav-card__placeholder-separator {
+  display: none;
+}
+
+:root[data-ui-style='ltx'] .jav-idol-chip {
+  background: #1f1f25;
+  color: #c9c9d1;
+}
+
+:root[data-ui-style='ltx'] .jav-idol-chip:hover {
+  background: #2a2a31;
+  color: #fff;
+}
+
+/* Dialogs and menus share the card radius. */
+:root[data-ui-style='ltx'] .MuiDialog-paper,
+:root[data-ui-style='ltx'] .MuiPopover-paper,
+:root[data-ui-style='ltx'] .MuiMenu-paper {
+  border: 1px solid rgb(var(--ui-border));
+  border-radius: var(--ltx-radius);
+}
+
+:root[data-ui-style='ltx'] {
+  scrollbar-color: #2a2a31 transparent;
+}
