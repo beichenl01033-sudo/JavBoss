@@ -24,6 +24,8 @@ import useJavEntityWorks from '@/features/jav/hooks/useJavEntityWorks'
 import DirectoryScanStatus from '@/features/directories/components/DirectoryScanStatus'
 import SideTabs from '@/app/layout/SideTabs'
 import TopBar from '@/app/layout/TopBar'
+import { useAppTheme } from '@/app/theme/AppThemeProvider'
+import LtxTopBar from '@/features/ltx/shell/LtxTopBar'
 import {
   createDefaultIdolProfileFilters,
   normalizeIdolProfileFilters,
@@ -215,6 +217,8 @@ export default function App() {
   })
 
   const isJavMode = viewMode === 'jav'
+  // The LTX style replaces the JAV list's chrome; other pages keep the default layout.
+  const ltxShell = useAppTheme().uiStyle === 'ltx' && isJavMode && javTab === 'list'
   const listName = activeListName({ viewMode, javTab })
   const list = useActiveList(
     listName,
@@ -725,6 +729,43 @@ export default function App() {
         selectedCount={isJavMode ? javSelection.count : selectedCount}
         selectedFavoriteGroupId={activeSelectedFavoriteGroupId}
       />
+      {ltxShell ? (
+        <LtxTopBar
+          onHome={handleHomeClick}
+          onSelectTab={handleSelectSideTab}
+          onOpenJavTagModal={handleOpenJavTagModal}
+          onOpenDownload={() => setDownloadOpen(true)}
+          onOpenDisplaySettings={openDisplaySettings}
+          onOpenGlobalSettings={() => openSettings()}
+          searchInput={javSearchInput}
+          searchHref={javSearchHref}
+          searchReadOnly={activeFilterItems.some(
+            (item) => item.pinned && item.key === 'jav-search'
+          )}
+          onSearchInputChange={changeJavSearchInput}
+          onSubmitSearch={submitJavSearch}
+          onRandomClick={handleJavRandomClick}
+          randomActive={Boolean(list.randomMode)}
+          favorites={{
+            groups: activeFavoriteGroups,
+            loading: activeFavoriteGroupsLoading,
+            error: activeFavoriteGroupsError,
+            selectedGroupId: activeSelectedFavoriteGroupId,
+            buildGroupUrl: (groupId) =>
+              buildJavUrl({ page: 1, tab: javTab, favoriteGroupId: groupId }),
+            onOpen: () => loadJavFavoriteGroups(activeFavoriteEntityType, { force: true }),
+            onSelect: (groupId) => handleFavoriteGroupSelect(activeFavoriteEntityType, groupId),
+            onOpenManager: (group) => {
+              const groupId = Number(group?.id)
+              setFavoriteManageEntityType(activeFavoriteEntityType)
+              setIdolFavoriteManageEditGroupId(
+                Number.isFinite(groupId) && groupId > 0 ? groupId : null
+              )
+              setIdolFavoriteManageOpen(true)
+            },
+          }}
+        />
+      ) : null}
 
       <main className={`page-main w-full pt-0 ${isJavMode && javTab === 'list' ? 'pb-0' : 'pb-6'}`}>
         <StudioDetailNavigationContext.Provider value={navigateToStudioDetail}>
@@ -752,6 +793,39 @@ export default function App() {
                 javSelection={javSelection}
                 bulkPlaybackEnabled={bulkPlaybackEnabled}
                 javCardActions={javCardActions}
+                ltxToolbar={
+                  ltxShell
+                    ? {
+                        filterItems: activeFilterItems,
+                        hasActiveControlFilter: javFavoriteRatingEnabled,
+                        onClearFilters: handleClearActiveFilters,
+                        onOpenFilterEditor: () => {
+                          setJavQueryEditorOpen(true)
+                          loadJavTags()
+                        },
+                        onApplyJavTags: handleApplyJavTags,
+                        favoriteRating: {
+                          enabled: javFavoriteRatingEnabled,
+                          min: javFavoriteRatingMin,
+                          max: javFavoriteRatingMax,
+                          onEnabledChange: handleFavoriteRatingEnabledChange,
+                          onRangeChange: handleFavoriteRatingRangeChange,
+                        },
+                        selection: {
+                          count: javSelection.count,
+                          busy: list.loading || javSelection.busy,
+                          pageAvailable: selectionPageAvailable,
+                          allAvailable: selectionAllAvailable,
+                          onSelectPage: javSelection.selectPage,
+                          onDeselectPage: javSelection.deselectPage,
+                          onSelectAll: javSelection.selectAll,
+                          onDeselectAll: javSelection.deselectAll,
+                          onOpenOps: javSelection.openOps,
+                          onClear: javSelection.clear,
+                        },
+                      }
+                    : null
+                }
               />
             ) : (
               <VideoRoute

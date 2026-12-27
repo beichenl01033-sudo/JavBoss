@@ -32,7 +32,7 @@ function isModifiedClick(event) {
   )
 }
 
-function FilterChip({ label, onRemove, pinned, onTogglePin }) {
+export function FilterChip({ label, onRemove, pinned, onTogglePin }) {
   return (
     <span className={`filter-chip ${pinned ? 'filter-chip--pinned' : ''}`}>
       {onTogglePin ? (
@@ -265,7 +265,7 @@ function IdolProfileFilters({ filters, onChange, showClear, onClear }) {
   )
 }
 
-function SelectionMenu({
+export function SelectionMenu({
   count,
   groupRef,
   onSelectPage,
@@ -750,7 +750,7 @@ export default function TopBar({
   )
 }
 
-function FavoriteGroupMenu({
+export function FavoriteGroupMenu({
   title,
   groups,
   selectedGroupId,

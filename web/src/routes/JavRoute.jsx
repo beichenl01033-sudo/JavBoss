@@ -9,6 +9,7 @@ import JavIdolView from '@/features/jav/components/JavIdolView'
 import JavSeriesView from '@/features/jav/components/JavSeriesView'
 import JavStudioView from '@/features/jav/components/JavStudioView'
 import JavView from '@/features/jav/components/JavView'
+import LtxJavView from '@/features/ltx/shell/LtxJavView'
 
 function JavCatalog({
   tab,
@@ -117,6 +118,7 @@ function JavWorks({
   bulkPlaybackEnabled,
   javCardActions,
   onWaterfallModeChange,
+  ltxToolbar,
 }) {
   const options = useStore(
     useShallow((state) => {
@@ -132,9 +134,12 @@ function JavWorks({
       }
     })
   )
+  // The LTX shell supplies toolbar handlers only while that style is active.
+  const View = ltxToolbar ? LtxJavView : JavView
   return (
-    <JavView
+    <View
       {...options}
+      ltxToolbar={ltxToolbar}
       list={list}
       buildJavUrl={buildJavUrl}
       buildJavListUrl={buildJavListUrl}
