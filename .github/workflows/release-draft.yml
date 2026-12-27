@@ -24,9 +24,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Personal releases ship Windows only; the macOS steps below stay for re-enabling.
         platform:
           - windows-x86_64
-          - macos-arm64
     # Cross-build Apple Silicon on Intel hosts to avoid ARM runner capacity shortages.
     runs-on: ${{ fromJson('{"windows-x86_64":"ubuntu-24.04","macos-arm64":"macos-15-intel"}')[matrix.platform] }}
     steps:
@@ -192,9 +192,9 @@ jobs:
           fi
 
           mapfile -t assets < <(find release-artifacts -type f -name "*.zip" | sort)
-          expected_assets=2
+          expected_assets=1
           if [[ "$PUBLISH_BROWSER_EXTENSION" == "true" ]]; then
-            expected_assets=3
+            expected_assets=2
           fi
           if [[ "${#assets[@]}" -ne "$expected_assets" ]]; then
             echo "expected $expected_assets release assets, found ${#assets[@]}" >&2
