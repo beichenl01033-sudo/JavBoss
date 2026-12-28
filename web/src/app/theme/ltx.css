@@ -955,8 +955,9 @@
   background: var(--lx-panel);
 }
 
+/* A hidden rail leaves the grid, so the content would fall into the rail column; use one column. */
 :root[data-ltx-shell='true'] .ltx-jav-layout:has(> .jav-idol-sidebar[data-collapsed='true']) {
-  --jav-idol-sidebar-width: 0px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 :root[data-ltx-shell='true'] .ltx-jav-layout > .jav-idol-sidebar[data-collapsed='true'] {

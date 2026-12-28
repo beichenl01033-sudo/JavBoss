@@ -132,10 +132,21 @@ test(
     await waitFor(`window.testStore.getState().javTempSort.startsWith('release')`)
     await evaluate(`window.testStore.getState().setJavTempSort('')`)
 
-    // The header's rail toggle hides and restores the idol rail.
+    // The header's rail toggle hides and restores the idol rail; the content then spans the row.
     await evaluate(`document.querySelector('.ltx-rail-toggle').click()`)
     await waitFor(
       `getComputedStyle(document.querySelector('.jav-idol-sidebar')).display === 'none' && document.querySelector('.ltx-topbar').dataset.rail === 'false'`
+    )
+    assert.equal(
+      await evaluate(
+        `Math.round(document.querySelector('.ltx-jav-content').getBoundingClientRect().width) === Math.round(document.querySelector('.ltx-jav-layout').getBoundingClientRect().width)`
+      ),
+      true
+    )
+    assert.ok(
+      (await evaluate(
+        `getComputedStyle(document.querySelector('.ltx-jav-grid')).gridTemplateColumns.split(' ').length`
+      )) >= 7
     )
     await evaluate(`document.querySelector('.ltx-rail-toggle').click()`)
     await waitFor(
