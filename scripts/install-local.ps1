@@ -135,7 +135,14 @@ function Start-InstalledJavBoss {
   if ($NoStart) { return }
   $exe = Join-Path $InstallDir "javboss.exe"
   Write-Log "启动 JavBoss"
-  Start-Process -FilePath $exe -WorkingDirectory $InstallDir | Out-Null
+  # Create the process through WMI so it does not belong to this shell's job
+  # object; terminals and tools that clean up their child processes on exit
+  # would otherwise stop JavBoss together with this script.
+  $created = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+    CommandLine      = "`"$exe`""
+    CurrentDirectory = $InstallDir
+  }
+  if ($created.ReturnValue -ne 0) { Fail "无法启动 JavBoss（Win32_Process.Create 返回 $($created.ReturnValue)）" }
   $port = 8655
   $config = Join-Path $InstallDir "config.toml"
   if (Test-Path -LiteralPath $config) {
