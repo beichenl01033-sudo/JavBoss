@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"javboss/internal/common/logging"
+	"javboss/internal/video/hoverclip"
 	"javboss/internal/video/preview"
 
 	"github.com/gin-gonic/gin"
@@ -45,4 +46,35 @@ func getVideoPreview(c *gin.Context) {
 		return
 	}
 	c.Data(http.StatusOK, "image/jpeg", data)
+}
+
+// GET /videos/:id/hover-clip?location_id=N returns a short silent MP4 of one-second
+// excerpts across the video for cover hover previews. It is built on first request
+// and cached; 503 with Retry-After means the builders are busy or unavailable.
+func getVideoHoverClip(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	video, source, _, err := resolveVideoStreamTarget(c)
+	if err != nil {
+		respondPlaybackError(c, err)
+		return
+	}
+	duration := float64(video.DurationSec)
+	if video.MediaInfo.DurationSeconds > 0 {
+		duration = video.MediaInfo.DurationSeconds
+	}
+	path, err := hoverclip.Get(c.Request.Context(), video.ID, source, duration)
+	if err != nil {
+		if errors.Is(err, hoverclip.ErrInvalidDuration) {
+			respondLocalizedError(c, http.StatusBadRequest, "视频时长未知，无法生成悬停预览", "Unknown video duration; no hover preview")
+			return
+		}
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, hoverclip.ErrUnavailable) {
+			logging.Error("get hover clip (video_id=%d): %v", video.ID, err)
+		}
+		c.Header("Retry-After", "2")
+		respondLocalizedError(c, http.StatusServiceUnavailable, "悬停预览暂不可用", "Hover preview is temporarily unavailable")
+		return
+	}
+	c.Header("Content-Type", "video/mp4")
+	c.File(path)
 }

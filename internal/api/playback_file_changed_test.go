@@ -15,6 +15,7 @@ import (
 
 	"javboss/internal/db"
 	"javboss/internal/models"
+	"javboss/internal/video/hoverclip"
 	"javboss/internal/video/preview"
 	"javboss/internal/video/stream"
 )
@@ -70,6 +71,14 @@ func TestChangedVideoRejectsPlaybackAndCachedPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	preview.Start(t.Context(), previewDir)
+	clipDir := filepath.Join(root, "hover-clips")
+	if err := os.MkdirAll(clipDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(clipDir, fmt.Sprintf("%d_v1.mp4", video.ID)), []byte("cached clip"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	hoverclip.Start(t.Context(), clipDir)
 	streamDir := filepath.Join(root, "streams")
 	stream.Start(t.Context(), streamDir)
 	segmentDir := filepath.Join(streamDir, stream.StreamTypeHLS.FileDir(streamCacheKey(video.ID, locations[0].ID), 0))
@@ -85,6 +94,7 @@ func TestChangedVideoRejectsPlaybackAndCachedPreview(t *testing.T) {
 	router.GET("/videos/:id/stream.m3u8", streamHLSManifest)
 	router.GET("/videos/:id/stream.m3u8/:segment", streamHLSSegment)
 	router.GET("/videos/:id/preview", getVideoPreview)
+	router.GET("/videos/:id/hover-clip", getVideoHoverClip)
 	url := func(suffix string, locationID int64) string {
 		return fmt.Sprintf("/videos/%d/%s?location_id=%d&second=0", video.ID, suffix, locationID)
 	}
@@ -109,6 +119,10 @@ func TestChangedVideoRejectsPlaybackAndCachedPreview(t *testing.T) {
 	request(directURL, http.StatusOK)
 	request(url("preview", locations[0].ID), http.StatusOK)
 	request(url("stream.m3u8/0.ts", locations[0].ID), http.StatusOK)
+	clip := request(url("hover-clip", locations[0].ID), http.StatusOK)
+	if clip.Body.String() != "cached clip" || clip.Header().Get("Content-Type") != "video/mp4" || clip.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("hover clip response: %q %v", clip.Body.String(), clip.Header())
+	}
 	for _, change := range []string{"size", "mtime"} {
 		t.Run(change, func(t *testing.T) {
 			if change == "size" {
@@ -124,13 +138,14 @@ func TestChangedVideoRejectsPlaybackAndCachedPreview(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			for _, suffix := range []string{"streams", "stream", "stream.m3u8", "stream.m3u8/0.ts", "preview"} {
+			for _, suffix := range []string{"streams", "stream", "stream.m3u8", "stream.m3u8/0.ts", "preview", "hover-clip"} {
 				request(url(suffix, locations[0].ID), http.StatusConflict)
 			}
 			// Requests without a location validate the default copy.
 			request(fmt.Sprintf("/videos/%d/stream", video.ID), http.StatusConflict)
 			request(url("streams", locations[1].ID), http.StatusOK)
 			request(url("preview", locations[1].ID), http.StatusOK)
+			request(url("hover-clip", locations[1].ID), http.StatusOK)
 			if err := os.WriteFile(paths[0], []byte("media"), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -139,5 +154,9 @@ func TestChangedVideoRejectsPlaybackAndCachedPreview(t *testing.T) {
 			}
 			request(directURL, http.StatusOK)
 		})
+	}
+	hoverclip.Start(t.Context(), "")
+	if busy := request(url("hover-clip", locations[1].ID), http.StatusServiceUnavailable); busy.Header().Get("Retry-After") != "2" {
+		t.Fatalf("unavailable hover clip headers: %v", busy.Header())
 	}
 }

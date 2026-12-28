@@ -101,3 +101,78 @@ test(
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }
 )
+
+test(
+  'hovering a cover plays the server-built clip, scrubs it, and shows frames until it is ready',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.enable')
+    await command('Page.addScriptToEvaluateOnNewDocument', {
+      source: `window.fixtureVideos = ${JSON.stringify([video(1, 1000), video(3, 800)])};
+        window.hoverClipFixture = '/tests/fixtures/hover-clip.mp4'`,
+    })
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
+    await waitFor(`document.querySelectorAll('.video-card').length === 2`)
+    const coverRect = async (selector) =>
+      JSON.parse(
+        await evaluate(
+          `JSON.stringify(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`
+        )
+      )
+    const moveTo = (x, y) => command('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    const first = '.video-card:nth-child(1) .video-card-cover'
+    const preview = `document.querySelector('${first} .cover-frame-preview')`
+    const clip = `${preview}.querySelector('video')`
+
+    // A ready clip plays muted and looping; no frames are requested.
+    const rect = await coverRect(first)
+    await moveTo(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    await waitFor(`${preview}.dataset.mode === 'clip'`)
+    await waitFor(`${clip}.currentTime > 0.3 && !${clip}.paused`)
+    assert.deepEqual(await evaluate(`[${clip}.muted, ${clip}.loop, ${clip}.duration > 9]`), [
+      true,
+      true,
+      true,
+    ])
+    assert.deepEqual(await evaluate('window.hoverClipRequests'), [{ id: 1, location: '10' }])
+    assert.equal(await evaluate('window.previewRequests.length'), 0)
+
+    // Moving sideways scrubs the clip and the progress bar.
+    await moveTo(rect.x + rect.width * 0.55, rect.y + rect.height / 2)
+    await waitFor(
+      `${clip}.currentTime >= 5.4 && ${clip}.currentTime < 7 && ['5', '6'].includes(${preview}.dataset.frameIndex)`
+    )
+    await moveTo(rect.x + 2, rect.y + rect.height / 2)
+    await waitFor(`${clip}.currentTime < 1`)
+
+    // Leaving stops it; hovering again reuses the downloaded clip.
+    await moveTo(5, 5)
+    await waitFor(`!${preview}.classList.contains('cover-frame-preview--active')`)
+    assert.equal(await evaluate(`Boolean(${clip})`), false)
+    await moveTo(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    await waitFor(`${preview}.dataset.mode === 'clip'`)
+    assert.equal(await evaluate('window.hoverClipRequests.length'), 1)
+    await moveTo(5, 5)
+
+    // While a clip is still being built, frames cycle; the clip takes over when it arrives.
+    await evaluate(`window.holdHoverClip = true`)
+    const second = '.video-card:nth-child(2) .video-card-cover'
+    const secondPreview = `document.querySelector('${second} .cover-frame-preview')`
+    const secondRect = await coverRect(second)
+    await moveTo(secondRect.x + 2, secondRect.y + secondRect.height / 2)
+    await waitFor(`${secondPreview}.dataset.mode === 'frames'`)
+    await waitFor(`${secondPreview}.dataset.loaded === '10'`)
+    assert.ok(await evaluate('window.previewRequests.every(request => request.id === 3)'))
+    await evaluate('window.releaseHoverClip()')
+    await waitFor(`${secondPreview}.dataset.mode === 'clip'`)
+    await waitFor(`!${secondPreview}.querySelector('video').paused`)
+    assert.deepEqual(await evaluate('window.appErrors'), [])
+  }
+)

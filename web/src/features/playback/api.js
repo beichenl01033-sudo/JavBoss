@@ -11,6 +11,21 @@ export async function fetchVideoPreview(videoId, locationId, second, signal) {
   return res.blob()
 }
 
+export async function fetchVideoHoverClip(videoId, locationId, signal) {
+  const params = new URLSearchParams()
+  if (locationId) params.set('location_id', String(locationId))
+  const res = await apiFetch(`/videos/${videoId}/hover-clip?${params}`, {
+    signal,
+    cache: 'no-store',
+  })
+  if (!res.ok) {
+    const error = await apiError(res)
+    error.status = res.status
+    throw error
+  }
+  return res.blob()
+}
+
 export async function fetchVideoSubtitleSettings(videoId, signal) {
   await subtitleSelectionSaves.get(videoId)?.catch(() => {})
   const res = await apiFetch(`/videos/${videoId}/subtitle-settings`, { signal, cache: 'no-store' })

@@ -36,6 +36,7 @@ import (
 	"javboss/internal/download"
 	"javboss/internal/ffmpeg"
 	"javboss/internal/jav/scrape/cover"
+	"javboss/internal/video/hoverclip"
 	"javboss/internal/video/preview"
 	"javboss/internal/video/screenshot"
 	"javboss/internal/video/stream"
@@ -247,6 +248,7 @@ func run() int {
 
 	screenshot.Start(ctx, dataDir)
 	preview.Start(ctx, filepath.Join(dataDir, "cache", "previews"))
+	hoverclip.Start(ctx, filepath.Join(dataDir, "cache", "hover-clips"))
 	cover.Init(cfg.JavCoverDir, store.GetJavCoverMetadata)
 	stream.Start(ctx, filepath.Join(dataDir, "cache", "streams"))
 	go func() {

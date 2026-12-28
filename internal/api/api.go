@@ -52,6 +52,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.GET("/videos/:id/thumbnail", getThumbnail)
 	router.GET("/videos/:id/playlist-cover", getPlaylistCover)
 	router.GET("/videos/:id/preview", getVideoPreview)
+	router.GET("/videos/:id/hover-clip", getVideoHoverClip)
 	router.PUT("/videos/:id/cover", updateVideoCover)
 	router.DELETE("/videos/:id/cover", resetVideoCover)
 	router.GET("/videos/:id/screenshots", listVideoScreenshots)

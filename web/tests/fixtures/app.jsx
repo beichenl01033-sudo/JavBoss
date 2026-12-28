@@ -98,6 +98,8 @@ const updateProviderBaseURL = (provider, body) => {
   })
 }
 const autoScan = { enabled: true, interval_minutes: 60 }
+window.hoverClipRequests = []
+const nativeFetch = window.fetch.bind(window)
 window.fetch = async (input, init = {}) => {
   const url = new URL(input, location.origin)
   window.requests.push({ url: url.pathname + url.search, method: init.method || 'GET' })
@@ -121,6 +123,24 @@ window.fetch = async (input, init = {}) => {
   if (url.pathname === '/directories/auto-scan') {
     if (init.body) Object.assign(autoScan, JSON.parse(init.body))
     return Response.json(autoScan)
+  }
+  const clipMatch = url.pathname.match(/^\/videos\/(\d+)\/hover-clip$/)
+  if (clipMatch) {
+    window.hoverClipRequests.push({
+      id: Number(clipMatch[1]),
+      location: url.searchParams.get('location_id'),
+    })
+    // Without a fixture clip the server is busy, so the frames fill in.
+    if (!window.hoverClipFixture)
+      return Response.json(
+        { error_en: 'Hover preview is temporarily unavailable' },
+        { status: 503, headers: { 'Retry-After': '2' } }
+      )
+    if (window.holdHoverClip)
+      return new Promise((resolve) => {
+        window.releaseHoverClip = () => resolve(nativeFetch(window.hoverClipFixture))
+      })
+    return nativeFetch(window.hoverClipFixture)
   }
   const previewMatch = url.pathname.match(/^\/videos\/(\d+)\/preview$/)
   if (previewMatch) {
