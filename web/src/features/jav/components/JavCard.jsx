@@ -32,6 +32,9 @@ import { JavItemEditors } from '@/features/jav/components/JavItemEditors'
 import WatchTimeIcons from '@/features/playback/components/WatchTimeIcons'
 import HighlightBadge from '@/features/highlights/components/HighlightBadge'
 import LtxBadges from '@/features/ltx/components/LtxBadges'
+import CoverFramePreview from '@/features/playback/components/CoverFramePreview'
+import { useStore } from '@/store'
+import { configFlag } from '@/utils/config'
 import { useAppTheme } from '@/app/theme/AppThemeProvider'
 import { writeClipboardText } from '@/utils/clipboard'
 
@@ -84,6 +87,7 @@ function JavCard(props) {
   } = props
   const [coverCropEditorOpen, setCoverCropEditorOpen] = useState(false)
   const ltx = useAppTheme().uiStyle === 'ltx'
+  const hoverPreview = useStore((state) => configFlag(state.config?.jav_hover_preview, true))
   const coverButtonSizeClassName = portrait ? 'h-7 w-7' : 'h-8 w-8'
   const coverSmallButtonSizeClassName = portrait ? 'h-6 w-6' : 'h-7 w-7'
   const favoriteRatingIconSize = portrait ? 18 : 21
@@ -187,6 +191,9 @@ function JavCard(props) {
     action(event)
   }
   const videoCount = Array.isArray(item?.videos) ? item.videos.length : 0
+  const previewVideo = (item?.videos || []).find(
+    (video) => Number(video?.location_id) > 0 && Number(video?.duration_sec) > 0
+  )
   const metadataTextClassName = portrait ? 'text-[11px] leading-4 tracking-tight' : 'text-xs'
   const fullDurationText = durationText || zh('时长未知', 'Unknown duration')
   const compactDurationText = item?.duration_min ? `${item.duration_min} min` : '—'
@@ -260,6 +267,12 @@ function JavCard(props) {
               <PlaceholderCode code={item?.code} />
             </div>
           )}
+          <CoverFramePreview
+            videoId={previewVideo?.id}
+            locationId={previewVideo?.location_id}
+            durationSec={previewVideo?.duration_sec}
+            enabled={hoverPreview}
+          />
           {ltx && codeText ? <CodeBadge code={codeText} /> : null}
           <button
             type="button"

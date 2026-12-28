@@ -25,6 +25,8 @@ import VideoThumbnail from '@/features/video/components/VideoThumbnail'
 import HighlightBadge from '@/features/highlights/components/HighlightBadge'
 import LtxBadges from '@/features/ltx/components/LtxBadges'
 import { hasLtxFilename } from '@/features/ltx/model'
+import CoverFramePreview from '@/features/playback/components/CoverFramePreview'
+import { configFlag } from '@/utils/config'
 
 const coverButtonClassName =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/70 text-white shadow-lg shadow-black/60 hover:bg-black/85 disabled:cursor-not-allowed disabled:opacity-40'
@@ -51,6 +53,7 @@ function VideoCard({
   )
   const video = updatedVideo ? { ...originalVideo, ...updatedVideo } : originalVideo
   const useHostPaths = useStore((state) => hostPathsEnabled(state.config))
+  const hoverPreview = useStore((state) => configFlag(state.config?.video_hover_preview, true))
   const [editAnchorEl, setEditAnchorEl] = useState(null)
   const displayName = getVideoDisplayName(video)
   const durationSec = Number(video?.duration_sec)
@@ -203,6 +206,12 @@ function VideoCard({
           alt={displayName}
           className="h-full w-full object-cover"
           loading="lazy"
+        />
+        <CoverFramePreview
+          videoId={video.id}
+          locationId={video.location_id}
+          durationSec={video.duration_sec}
+          enabled={hoverPreview}
         />
         <HighlightBadge videos={[video]} className="absolute bottom-12 left-2 z-10" />
         <LtxBadges code={javCode} videos={[video]} className="absolute left-2 top-10 z-10" />

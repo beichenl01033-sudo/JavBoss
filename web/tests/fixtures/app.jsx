@@ -27,7 +27,22 @@ window.EventSource = class extends EventTarget {
   }
 }
 const config = { video_page_size: '25', jav_page_size: '24', initial_view_mode: 'video' }
-const jav = { id: 1, code: 'ABC-001', title: 'Test JAV', videos: [], tags: [], idols: [] }
+const jav = {
+  id: 1,
+  code: 'ABC-001',
+  title: 'Test JAV',
+  videos: window.fixtureJavVideos || [],
+  tags: [],
+  idols: [],
+}
+// A 1×1 PNG stands in for the timeline preview frames.
+const previewFrame = Uint8Array.from(
+  atob(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+  ),
+  (char) => char.charCodeAt(0)
+)
+window.previewRequests = []
 const providers = [
   {
     id: 1,
@@ -106,6 +121,15 @@ window.fetch = async (input, init = {}) => {
   if (url.pathname === '/directories/auto-scan') {
     if (init.body) Object.assign(autoScan, JSON.parse(init.body))
     return Response.json(autoScan)
+  }
+  const previewMatch = url.pathname.match(/^\/videos\/(\d+)\/preview$/)
+  if (previewMatch) {
+    window.previewRequests.push({
+      id: Number(previewMatch[1]),
+      second: Number(url.searchParams.get('second')),
+      location: url.searchParams.get('location_id'),
+    })
+    return new Response(new Blob([previewFrame], { type: 'image/png' }))
   }
   if (url.pathname === '/videos') {
     const items = window.fixtureVideos || []

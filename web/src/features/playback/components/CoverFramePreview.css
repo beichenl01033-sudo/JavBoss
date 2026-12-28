@@ -1,0 +1,45 @@
+.cover-frame-preview {
+  position: absolute;
+  inset: 0;
+  /* Above the cover image, below the cover's later-positioned buttons and overlays. */
+  z-index: 0;
+  pointer-events: none;
+}
+
+.cover-frame-preview--active {
+  background: #000;
+}
+
+.cover-frame-preview__image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cover-frame-preview__bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  height: 3px;
+  grid-template-columns: repeat(var(--frame-count), minmax(0, 1fr));
+  gap: 2px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.cover-frame-preview__tick {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.cover-frame-preview__tick--loaded {
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.cover-frame-preview__tick--current {
+  background: var(--ui-primary, #2563eb);
+}
+
+:root[data-ui-style='ltx'] .cover-frame-preview__tick--current {
+  background: #ff5c7a;
+}

@@ -91,6 +91,8 @@ func updateConfig(c *gin.Context) {
 		VideoPageSize             *int                       `json:"video_page_size"`
 		VideoWaterfallDefault     *bool                      `json:"video_waterfall_default"`
 		VideoShowDirectoryBar     *bool                      `json:"video_show_directory_bar"`
+		VideoHoverPreview         *bool                      `json:"video_hover_preview"`
+		JavHoverPreview           *bool                      `json:"jav_hover_preview"`
 		JavPageSize               *int                       `json:"jav_page_size"`
 		JavGridColumns            *int                       `json:"jav_grid_columns"`
 		JavCardPortrait           *bool                      `json:"jav_card_portrait"`
@@ -222,6 +224,12 @@ func updateConfig(c *gin.Context) {
 	}
 	if req.VideoShowDirectoryBar != nil {
 		entries["video_show_directory_bar"] = strconv.FormatBool(*req.VideoShowDirectoryBar)
+	}
+	if req.VideoHoverPreview != nil {
+		entries["video_hover_preview"] = strconv.FormatBool(*req.VideoHoverPreview)
+	}
+	if req.JavHoverPreview != nil {
+		entries["jav_hover_preview"] = strconv.FormatBool(*req.JavHoverPreview)
 	}
 	if req.JavPageSize != nil {
 		if v, ok := clampSize(*req.JavPageSize); ok {

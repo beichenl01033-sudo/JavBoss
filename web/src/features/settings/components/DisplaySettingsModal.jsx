@@ -335,6 +335,8 @@ export default function DisplaySettingsModal({
   onJavGridColumnsChange,
   javCardPortraitInput = true,
   onJavCardPortraitChange,
+  javHoverPreviewInput = true,
+  onJavHoverPreviewChange,
   javTitleMaxRowsInput,
   onJavTitleMaxRowsChange,
   javIdolTagMaxRowsInput,
@@ -406,6 +408,7 @@ export default function DisplaySettingsModal({
         videoSettings.onHideJavChange(false)
         videoSettings.onWaterfallDefaultChange(false)
         videoSettings.onShowDirectoryBarChange(true)
+        videoSettings.onHoverPreviewChange?.(true)
         videoSettings.onWatchTimeIconMinutesChange(30)
         break
       case 'idol':
@@ -431,6 +434,7 @@ export default function DisplaySettingsModal({
         onJavWaterfallDefaultChange?.(false)
         onJavGridColumnsChange?.(0)
         onJavCardPortraitChange?.(true)
+        onJavHoverPreviewChange?.(true)
         onJavHighSaturationTagsChange?.(true)
         onJavTitleMaxRowsChange?.(2)
         onJavIdolTagMaxRowsChange?.(2)
@@ -653,6 +657,19 @@ export default function DisplaySettingsModal({
                       )}
                       checked={javHighSaturationTagsInput}
                       onChange={onJavHighSaturationTagsChange}
+                    />
+                  </SettingsRow>
+                  <SettingsRow
+                    label={zh('悬停预览视频画面', 'Preview frames on hover')}
+                    hint={zh(
+                      '鼠标停在封面上时轮播视频截帧，左右移动可拖动查看',
+                      'Cycle video frames on cover hover; move sideways to scrub'
+                    )}
+                  >
+                    <SettingsSwitch
+                      label={zh('悬停预览视频画面', 'Preview frames on hover')}
+                      checked={javHoverPreviewInput}
+                      onChange={onJavHoverPreviewChange}
                     />
                   </SettingsRow>
                   <SettingsRow label={zh('显示片商', 'Show studio')}>

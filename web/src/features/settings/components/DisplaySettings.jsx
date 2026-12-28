@@ -40,6 +40,9 @@ export default function DisplaySettings({ onClose, onError, onWaterfallChange, i
         showDirectoryBarInput: draft.videoShowDirectoryBarInput,
         onShowDirectoryBarChange: (value) =>
           setDraft((current) => ({ ...current, videoShowDirectoryBarInput: value })),
+        hoverPreviewInput: draft.videoHoverPreviewInput,
+        onHoverPreviewChange: (value) =>
+          setDraft((current) => ({ ...current, videoHoverPreviewInput: value })),
         onWaterfallDefaultChange: (value) =>
           setDraft((current) => ({ ...current, videoWaterfallDefaultInput: value })),
         watchTimeIconMinutesInput: draft.videoWatchTimeIconMinutesInput,
@@ -54,6 +57,10 @@ export default function DisplaySettings({ onClose, onError, onWaterfallChange, i
       javCardPortraitInput={draft.javCardPortraitInput}
       onJavCardPortraitChange={(value) =>
         setDraft((current) => ({ ...current, javCardPortraitInput: value }))
+      }
+      javHoverPreviewInput={draft.javHoverPreviewInput}
+      onJavHoverPreviewChange={(value) =>
+        setDraft((current) => ({ ...current, javHoverPreviewInput: value }))
       }
       onJavGridColumnsChange={(value) =>
         setDraft((current) => ({ ...current, javGridColumnsInput: value }))

@@ -19,6 +19,7 @@ export function createVideoSettingsDraft(state) {
     videoHideJavInput: videoHideJav,
     videoWaterfallDefaultInput: configFlag(config?.video_waterfall_default),
     videoShowDirectoryBarInput: configFlag(config?.video_show_directory_bar, true),
+    videoHoverPreviewInput: configFlag(config?.video_hover_preview, true),
   }
 }
 
@@ -28,6 +29,7 @@ const javSettingsFieldsByTab = {
     'javPageSizeInput',
     'javGridColumnsInput',
     'javCardPortraitInput',
+    'javHoverPreviewInput',
     'javHighSaturationTagsInput',
     'javTitleMaxRowsInput',
     'javIdolTagMaxRowsInput',
@@ -69,6 +71,7 @@ export function createJavSettingsDraft(state, tab) {
     javPageSizeInput: javPageSize,
     javGridColumnsInput: javGridColumns,
     javCardPortraitInput: configFlag(config?.jav_card_portrait, true),
+    javHoverPreviewInput: configFlag(config?.jav_hover_preview, true),
     javHighSaturationTagsInput: configFlag(config?.jav_high_saturation_tags, true),
     javTitleMaxRowsInput: javTitleMaxRows,
     javIdolTagMaxRowsInput: javIdolTagMaxRows,

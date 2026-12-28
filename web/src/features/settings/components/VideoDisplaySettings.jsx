@@ -94,6 +94,8 @@ export default function VideoDisplaySettings({
   onWaterfallDefaultChange,
   showDirectoryBarInput = true,
   onShowDirectoryBarChange,
+  hoverPreviewInput = true,
+  onHoverPreviewChange,
   watchTimeIconMinutesInput = 30,
   onWatchTimeIconMinutesChange,
 }) {
@@ -123,6 +125,14 @@ export default function VideoDisplaySettings({
           label={zh('显示底部目录栏', 'Show bottom directory bar')}
           checked={showDirectoryBarInput}
           onChange={onShowDirectoryBarChange}
+        />
+      </div>
+      <div className={rowClassName}>
+        <span>{zh('悬停预览视频画面', 'Preview frames on hover')}</span>
+        <SettingsSwitch
+          label={zh('悬停预览视频画面', 'Preview frames on hover')}
+          checked={hoverPreviewInput}
+          onChange={onHoverPreviewChange}
         />
       </div>
       <label className={rowClassName}>

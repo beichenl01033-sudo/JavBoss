@@ -8,6 +8,12 @@ test('settings drafts stay local and a reopened dialog reads persisted values', 
   const draft = model.createVideoSettingsDraft(state)
   assert.equal(draft.videoWatchTimeIconMinutesInput, 30)
   assert.equal(draft.videoShowDirectoryBarInput, true)
+  assert.equal(draft.videoHoverPreviewInput, true)
+  assert.equal(
+    model.createVideoSettingsDraft({ ...state, config: { video_hover_preview: 'false' } })
+      .videoHoverPreviewInput,
+    false
+  )
   assert.equal(
     model.createVideoSettingsDraft({ ...state, config: { video_show_directory_bar: 'false' } })
       .videoShowDirectoryBarInput,
@@ -36,6 +42,12 @@ test('settings drafts stay local and a reopened dialog reads persisted values', 
   assert.equal(javDraft.javEntityOpenModeInput, 'page')
   assert.equal(model.createJavSettingsDraft(state).javEntityOpenModeInput, 'modal')
   assert.equal(javDraft.javHighSaturationTagsInput, true)
+  assert.equal(javDraft.javHoverPreviewInput, true)
+  assert.equal(
+    model.createJavSettingsDraft({ ...state, config: { jav_hover_preview: 'false' } }, 'jav')
+      .javHoverPreviewInput,
+    false
+  )
   assert.equal(
     model.createJavSettingsDraft({ ...state, config: { jav_high_saturation_tags: 'false' } }, 'jav')
       .javHighSaturationTagsInput,
@@ -60,11 +72,13 @@ test('saving video settings persists normalized values and clamps the current pa
   draft.videoWatchTimeIconMinutesInput = '10'
   draft.videoWaterfallDefaultInput = true
   draft.videoShowDirectoryBarInput = false
+  draft.videoHoverPreviewInput = false
   const changes = []
   await actions.saveVideoSettings(draft, (...args) => changes.push(args))
   assert.equal(payload.video_page_size, 40)
   assert.equal(payload.video_watch_time_icon_minutes, 10)
   assert.equal(payload.video_show_directory_bar, false)
+  assert.equal(payload.video_hover_preview, false)
   assert.equal(
     model.createVideoSettingsDraft(useStore.getState()).videoShowDirectoryBarInput,
     false
@@ -351,7 +365,7 @@ test('saving one display tab only persists its fields and updates its list state
     }
     assert.equal(
       Object.keys(payload).length,
-      { jav: 17, idol: 3, studio: 2, series: 2, general: 2 }[tab]
+      { jav: 18, idol: 3, studio: 2, series: 2, general: 2 }[tab]
     )
     assert.deepEqual(changes, tab === 'general' ? [] : [[tab, true]])
     if (tab !== 'jav') {
