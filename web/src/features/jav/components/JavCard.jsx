@@ -214,7 +214,7 @@ function JavCard(props) {
           <LtxBadges
             code={item?.code}
             videos={item?.videos || []}
-            className="absolute right-2 top-10 z-20"
+            className="jav-card__ltx-badges absolute right-2 top-10 z-20"
           />
           {cover ? (
             <div className="jav-card__cover-fallback jav-card__placeholder" aria-hidden="true">
@@ -245,7 +245,7 @@ function JavCard(props) {
             onClick={(event) => handleCoverClick(event, handleOpenDetail)}
             aria-label={zh(`查看 ${code || 'JAV'} 详情`, `View ${code || 'JAV'} details`)}
           />
-          <div className="jav-card__play-overlay jav-card-cover-action card-hover-focus-visible pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-black/0 text-white opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="jav-card-cover-action card-hover-focus-visible pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-black/0 text-white opacity-0 transition-opacity group-hover:opacity-100">
             <button
               onClick={(event) => handleCoverClick(event, handlePlay)}
               disabled={!canPlay}
@@ -263,27 +263,6 @@ function JavCard(props) {
               >
                 <path d="M8 5v14l11-7z" />
               </svg>
-            </button>
-          </div>
-          {/* The LTX style swaps the centred play button for this bottom action bar. */}
-          <div className="jav-card__hover-bar jav-card-cover-action">
-            <button
-              type="button"
-              className="card-modal-trigger ltx-card-action ltx-card-action--primary"
-              onClick={(event) => handleCoverClick(event, handlePlay)}
-              disabled={!canPlay}
-            >
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M8 5v14l11-7z" />
-              </svg>
-              {zh('播放', 'Play')}
-            </button>
-            <button
-              type="button"
-              className="card-modal-trigger ltx-card-action"
-              onClick={(event) => handleCoverClick(event, handleOpenDetail)}
-            >
-              {zh('详情', 'Details')}
             </button>
           </div>
           <div
@@ -454,7 +433,7 @@ function JavCard(props) {
           <button
             title={zh('编辑 JAV 信息', 'Edit JAV info')}
             type="button"
-            className={`jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute top-2 z-10 flex ${coverButtonSizeClassName} items-center justify-center rounded-full bg-black/65 text-white opacity-0 shadow-lg shadow-black/40 transition hover:bg-black/80 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${portrait ? 'jav-card-portrait-cover-action jav-card-cover-edit right-[4.5rem]' : 'right-[5.5rem]'}`}
+            className={`jav-card__tool jav-card__tool--edit jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute top-2 z-10 flex ${coverButtonSizeClassName} items-center justify-center rounded-full bg-black/65 text-white opacity-0 shadow-lg shadow-black/40 transition hover:bg-black/80 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${portrait ? 'jav-card-portrait-cover-action jav-card-cover-edit right-[4.5rem]' : 'right-[5.5rem]'}`}
             aria-label={zh('编辑 JAV', 'Edit JAV')}
             onClick={handleOpenEditor}
           >
@@ -462,7 +441,7 @@ function JavCard(props) {
           </button>
           <button
             type="button"
-            className={`jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute top-2 z-10 flex ${coverButtonSizeClassName} items-center justify-center rounded-full bg-black/65 text-white opacity-0 shadow-lg shadow-black/40 transition hover:bg-black/80 group-hover:opacity-100 ${portrait ? 'jav-card-portrait-cover-action jav-card-cover-tags right-10' : 'right-12'}`}
+            className={`jav-card__tool jav-card__tool--tags jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute top-2 z-10 flex ${coverButtonSizeClassName} items-center justify-center rounded-full bg-black/65 text-white opacity-0 shadow-lg shadow-black/40 transition hover:bg-black/80 group-hover:opacity-100 ${portrait ? 'jav-card-portrait-cover-action jav-card-cover-tags right-10' : 'right-12'}`}
             title={zh('编辑自定义标签', 'Edit custom tags')}
             aria-label={zh('编辑自定义标签', 'Edit custom tags')}
             onClick={handleOpenCustomTags}
@@ -471,7 +450,7 @@ function JavCard(props) {
           </button>
           <button
             type="button"
-            className={`jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute right-2 top-2 z-10 flex ${portrait ? 'jav-card-portrait-cover-action' : ''} ${coverButtonSizeClassName} items-center justify-center rounded-full shadow-lg shadow-black/40 transition ${
+            className={`jav-card__tool jav-card__tool--favorite jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute right-2 top-2 z-10 flex ${portrait ? 'jav-card-portrait-cover-action' : ''} ${coverButtonSizeClassName} items-center justify-center rounded-full shadow-lg shadow-black/40 transition ${
               favoriteCount > 0
                 ? 'bg-amber-400 text-amber-950 hover:bg-amber-300'
                 : 'bg-black/65 text-white opacity-0 hover:bg-black/80 group-hover:opacity-100'
@@ -608,7 +587,7 @@ function JavCard(props) {
             </span>
           </div>
           <div
-            className={`flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? 'jav-card-portrait-timing -my-0.5' : 'gap-2'}`}
+            className={`jav-card__meta flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? 'jav-card-portrait-timing -my-0.5' : 'gap-2'}`}
           >
             <div
               className={`flex min-w-0 flex-1 items-center ${portrait ? 'flex-wrap gap-x-1.5' : 'gap-x-3 overflow-hidden'}`}
@@ -646,7 +625,7 @@ function JavCard(props) {
           </div>
           {(portrait && showStudio) || showSeries ? (
             <div
-              className={`flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? '-my-0.5 gap-2' : 'gap-3'}`}
+              className={`jav-card__meta flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? '-my-0.5 gap-2' : 'gap-3'}`}
             >
               {portrait ? studioMetadata : null}
               {showSeries ? (

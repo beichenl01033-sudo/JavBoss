@@ -19,6 +19,7 @@ import {
   CatalogSegments,
   FilterButton,
   FilterSection,
+  LibraryUpdatedAt,
   SelectionControls,
   SortMenu,
 } from '@/features/ltx/shell/LtxToolbar'
@@ -132,6 +133,7 @@ export default function LtxVideoView({
             onPlayPage={onPlayPage}
             onPlayAll={onPlayAll}
           />
+          <LibraryUpdatedAt />
         </div>
       </div>
       {loading ? (

@@ -26,6 +26,7 @@ import SideTabs from '@/app/layout/SideTabs'
 import TopBar from '@/app/layout/TopBar'
 import { useAppTheme } from '@/app/theme/AppThemeProvider'
 import LtxTopBar from '@/features/ltx/shell/LtxTopBar'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import {
   createDefaultIdolProfileFilters,
   normalizeIdolProfileFilters,
@@ -218,7 +219,9 @@ export default function App() {
 
   const isJavMode = viewMode === 'jav'
   // The LTX style replaces the JAV and video lists' chrome; other pages keep the default layout.
-  const ltxShell = useAppTheme().uiStyle === 'ltx' && (!isJavMode || javTab === 'list')
+  // Phone widths keep the default layout until the LTX shell has a mobile design.
+  const ltxWide = useMediaQuery('(min-width: 761px)', { noSsr: true })
+  const ltxShell = useAppTheme().uiStyle === 'ltx' && ltxWide && (!isJavMode || javTab === 'list')
   const listName = activeListName({ viewMode, javTab })
   const list = useActiveList(
     listName,

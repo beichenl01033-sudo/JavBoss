@@ -144,7 +144,12 @@ export default function LtxTopBar({
   )
 
   return (
-    <header ref={headerRef} className="ltx-topbar" aria-label={zh('顶部导航', 'Top navigation')}>
+    <header
+      ref={headerRef}
+      className="ltx-topbar"
+      data-rail={!isVideo}
+      aria-label={zh('顶部导航', 'Top navigation')}
+    >
       <div className="ltx-topbar__start">
         <button
           type="button"
@@ -223,33 +228,35 @@ export default function LtxTopBar({
         </kbd>
       </form>
 
-      <div className="ltx-topbar__pills" role="group" aria-label={zh('快捷排序', 'Quick sort')}>
-        {QUICK_SORTS[mode].map(({ value, label, icon: Icon }) => {
-          const active = !randomActive && sort === value
-          return (
+      <div className="ltx-topbar__pills">
+        <div className="ltx-sort-pill" role="group" aria-label={zh('快捷排序', 'Quick sort')}>
+          {QUICK_SORTS[mode].map(({ value, label, icon: Icon }) => {
+            const active = !randomActive && sort === value
+            return (
+              <button
+                key={value}
+                type="button"
+                className="ltx-opt"
+                aria-pressed={active}
+                onClick={() => setTempSort?.(active ? '' : value)}
+              >
+                <Icon sx={{ fontSize: 14 }} />
+                {label}
+              </button>
+            )
+          })}
+          {onRandomClick ? (
             <button
-              key={value}
               type="button"
-              className={`ltx-pill ${active ? 'ltx-pill--active' : ''}`}
-              aria-pressed={active}
-              onClick={() => setTempSort?.(active ? '' : value)}
+              className="ltx-opt"
+              aria-pressed={randomActive}
+              onClick={onRandomClick}
             >
-              <Icon sx={{ fontSize: 15 }} />
-              {label}
+              <ShuffleOutlinedIcon sx={{ fontSize: 14 }} />
+              {zh('随机', 'Random')}
             </button>
-          )
-        })}
-        {onRandomClick ? (
-          <button
-            type="button"
-            className={`ltx-pill ${randomActive ? 'ltx-pill--active' : ''}`}
-            aria-pressed={randomActive}
-            onClick={onRandomClick}
-          >
-            <ShuffleOutlinedIcon sx={{ fontSize: 15 }} />
-            {zh('随机', 'Random')}
-          </button>
-        ) : null}
+          ) : null}
+        </div>
         <button
           type="button"
           className={`ltx-pill ltx-pill--accent ${ltxLocal ? 'ltx-pill--active' : ''}`}

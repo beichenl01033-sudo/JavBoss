@@ -5,6 +5,7 @@ import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
 import LibraryAddCheckOutlinedIcon from '@mui/icons-material/LibraryAddCheckOutlined'
 import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded'
 import RemoveDoneRoundedIcon from '@mui/icons-material/RemoveDoneRounded'
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
 import { useStore } from '@/store'
 import { FilterChip } from '@/app/layout/TopBar'
 import { normalizeLtxCatalog } from '@/features/ltx/filters'
@@ -39,6 +40,33 @@ export function CatalogSegments({ total, loading }) {
         )
       })}
     </div>
+  )
+}
+
+function latestScanFinishedAt(directories) {
+  return (directories || []).reduce((latest, directory) => {
+    const value = Number(directory?.last_scan_summary?.finished_at_unix_ms)
+    return Number.isFinite(value) && value > latest ? value : latest
+  }, 0)
+}
+
+/** "更新于" from the most recent finished directory scan. */
+export function LibraryUpdatedAt() {
+  const finishedAt = useStore((state) => latestScanFinishedAt(state.directories))
+  if (!finishedAt) return null
+  const date = new Date(finishedAt)
+  const text = new Intl.DateTimeFormat(zh('zh-CN', 'en-US'), {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date)
+  return (
+    <span className="ltx-updated" title={date.toLocaleString()}>
+      <ScheduleRoundedIcon sx={{ fontSize: 14 }} />
+      {zh(`更新于 ${text}`, `Updated ${text}`)}
+    </span>
   )
 }
 

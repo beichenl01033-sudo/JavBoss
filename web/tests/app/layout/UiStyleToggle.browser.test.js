@@ -43,7 +43,7 @@ test(
       dark: true,
       pressed: 'true',
       stored: 'ltx',
-      badge: 'block',
+      badge: 'flex',
       fallback: 'flex',
       codeInTitle: 'none',
     }

@@ -241,7 +241,7 @@ function IdolFavoriteMenu({ groups, favoriteGroup, onSelect, ltx = false }) {
       {ltx ? (
         <button
           type="button"
-          className="ltx-rail-row"
+          className="ltx-rail-row ltx-rail-row--section-end"
           aria-current={favoriteGroup ? 'true' : undefined}
           aria-label={favoriteGroup ? `${label} · ${favoriteGroup.name}` : label}
           aria-haspopup="menu"
@@ -249,7 +249,9 @@ function IdolFavoriteMenu({ groups, favoriteGroup, onSelect, ltx = false }) {
           onKeyDown={handleButtonKeyDown}
           onClick={openMenu}
         >
-          <FolderSpecialOutlinedIcon sx={{ fontSize: 18 }} />
+          <span className="ltx-rail-icon" aria-hidden="true">
+            <FolderSpecialOutlinedIcon sx={{ fontSize: 18 }} />
+          </span>
           <span className="min-w-0 flex-1 truncate text-left">
             {favoriteGroup ? favoriteGroup.name : zh('收藏', 'Favorites')}
           </span>
@@ -363,31 +365,6 @@ function IdolFavoriteMenu({ groups, favoriteGroup, onSelect, ltx = false }) {
   )
 }
 
-function latestScanFinishedAt(directories) {
-  return (directories || []).reduce((latest, directory) => {
-    const value = Number(directory?.last_scan_summary?.finished_at_unix_ms)
-    return Number.isFinite(value) && value > latest ? value : latest
-  }, 0)
-}
-
-function LibraryUpdatedAt() {
-  const finishedAt = useStore((state) => latestScanFinishedAt(state.directories))
-  if (!finishedAt) return null
-  const date = new Date(finishedAt)
-  const text = new Intl.DateTimeFormat(zh('zh-CN', 'en-US'), {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-  return (
-    <p className="ltx-rail-updated" title={date.toLocaleString()}>
-      {zh(`更新于 ${text}`, `Updated ${text}`)}
-    </p>
-  )
-}
-
 export default function JavIdolSidebar({ buildJavUrl, ltx = false }) {
   const [collapsed, toggleCollapsed] = useIdolSidebarPreference()
   const panelId = useId()
@@ -406,6 +383,70 @@ export default function JavIdolSidebar({ buildJavUrl, ltx = false }) {
   const favoriteGroup = groups.find((group) => group.id === groupId)
 
   const select = useStore((state) => state.selectJavSidebarIdol)
+  const collapseButton = (
+    <IconButton
+      size="small"
+      sx={{ '@media (641px <= width <= 900px)': { p: 0.25 } }}
+      title={toggleLabel}
+      aria-label={toggleLabel}
+      aria-expanded={!collapsed}
+      aria-controls={panelId}
+      onClick={toggleCollapsed}
+      onKeyDown={handleButtonKeyDown}
+    >
+      {collapsed ? (
+        <ChevronRightRoundedIcon fontSize="small" />
+      ) : (
+        <ChevronLeftRoundedIcon fontSize="small" />
+      )}
+    </IconButton>
+  )
+  const searchField = (
+    <TextField
+      fullWidth
+      size="small"
+      type="search"
+      inputRef={searchRef}
+      placeholder={zh('搜索女优', 'Search idols')}
+      value={search}
+      onChange={(event) => setSearch(event.target.value)}
+      slotProps={{
+        htmlInput: { 'aria-label': zh('搜索女优', 'Search idols') },
+        input: {
+          sx: {
+            height: 30,
+            fontSize: 12,
+            pr: 0.5,
+            '& input': { px: 1, py: 0.5, lineHeight: '20px' },
+            '& input::-webkit-search-cancel-button': { display: 'none' },
+          },
+          endAdornment: (
+            <InputAdornment position="end" disablePointerEvents={!search} sx={{ ml: 0 }}>
+              {search ? (
+                <IconButton
+                  size="small"
+                  aria-label={zh('清空搜索', 'Clear search')}
+                  onKeyDown={handleButtonKeyDown}
+                  onClick={() => {
+                    setSearch('')
+                    searchRef.current?.focus()
+                  }}
+                  sx={{
+                    p: 0.5,
+                    '&:hover': { bgcolor: 'action.selected', color: 'text.primary' },
+                  }}
+                >
+                  <CloseRoundedIcon sx={{ fontSize: 16 }} />
+                </IconButton>
+              ) : (
+                <SearchRoundedIcon sx={{ fontSize: 18 }} />
+              )}
+            </InputAdornment>
+          ),
+        },
+      }}
+    />
+  )
 
   return (
     <aside
@@ -413,43 +454,34 @@ export default function JavIdolSidebar({ buildJavUrl, ltx = false }) {
       aria-label={zh('女优筛选', 'Idol filter')}
       data-collapsed={collapsed}
     >
-      <div className="flex items-center justify-between p-1">
-        {!collapsed && (
-          <div className="flex min-w-0 items-center">
-            <h2 className="shrink-0 px-1 text-sm font-semibold min-[641px]:max-[901px]:px-0 min-[641px]:max-[901px]:text-xs">
-              {zh('女优', 'Idols')}
-            </h2>
-            {ltx ? null : (
+      {!ltx || collapsed ? (
+        <div className="flex items-center justify-between p-1">
+          {!collapsed && (
+            <div className="flex min-w-0 items-center">
+              <h2 className="shrink-0 px-1 text-sm font-semibold min-[641px]:max-[901px]:px-0 min-[641px]:max-[901px]:text-xs">
+                {zh('女优', 'Idols')}
+              </h2>
               <IdolFavoriteMenu
                 groups={groups}
                 favoriteGroup={favoriteGroup}
                 onSelect={setGroupId}
               />
-            )}
-          </div>
-        )}
-        <IconButton
-          size="small"
-          sx={{ '@media (641px <= width <= 900px)': { p: 0.25 } }}
-          title={toggleLabel}
-          aria-label={toggleLabel}
-          aria-expanded={!collapsed}
-          aria-controls={panelId}
-          onClick={toggleCollapsed}
-          onKeyDown={handleButtonKeyDown}
-        >
-          {collapsed ? (
-            <ChevronRightRoundedIcon fontSize="small" />
-          ) : (
-            <ChevronLeftRoundedIcon fontSize="small" />
+            </div>
           )}
-        </IconButton>
-      </div>
+          {collapseButton}
+        </div>
+      ) : null}
       <div
         id={panelId}
         hidden={collapsed}
         className={collapsed ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}
       >
+        {ltx ? (
+          <div className="ltx-rail-search">
+            {searchField}
+            {collapseButton}
+          </div>
+        ) : null}
         {ltx ? (
           <div className="ltx-rail-rows">
             <button
@@ -464,7 +496,9 @@ export default function JavIdolSidebar({ buildJavUrl, ltx = false }) {
                 }
               }}
             >
-              <PeopleAltOutlinedIcon sx={{ fontSize: 18 }} />
+              <span className="ltx-rail-icon" aria-hidden="true">
+                <PeopleAltOutlinedIcon sx={{ fontSize: 18 }} />
+              </span>
               <span className="min-w-0 flex-1 truncate text-left">{zh('全部', 'All')}</span>
             </button>
             <IdolFavoriteMenu
@@ -475,52 +509,11 @@ export default function JavIdolSidebar({ buildJavUrl, ltx = false }) {
             />
           </div>
         ) : null}
-        <div className="border-b border-gray-200 px-2 pb-2 dark:border-ui-border">
-          <TextField
-            fullWidth
-            size="small"
-            type="search"
-            inputRef={searchRef}
-            placeholder={zh('搜索女优', 'Search idols')}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            slotProps={{
-              htmlInput: { 'aria-label': zh('搜索女优', 'Search idols') },
-              input: {
-                sx: {
-                  height: 30,
-                  fontSize: 12,
-                  pr: 0.5,
-                  '& input': { px: 1, py: 0.5, lineHeight: '20px' },
-                  '& input::-webkit-search-cancel-button': { display: 'none' },
-                },
-                endAdornment: (
-                  <InputAdornment position="end" disablePointerEvents={!search} sx={{ ml: 0 }}>
-                    {search ? (
-                      <IconButton
-                        size="small"
-                        aria-label={zh('清空搜索', 'Clear search')}
-                        onKeyDown={handleButtonKeyDown}
-                        onClick={() => {
-                          setSearch('')
-                          searchRef.current?.focus()
-                        }}
-                        sx={{
-                          p: 0.5,
-                          '&:hover': { bgcolor: 'action.selected', color: 'text.primary' },
-                        }}
-                      >
-                        <CloseRoundedIcon sx={{ fontSize: 16 }} />
-                      </IconButton>
-                    ) : (
-                      <SearchRoundedIcon sx={{ fontSize: 18 }} />
-                    )}
-                  </InputAdornment>
-                ),
-              },
-            }}
-          />
-        </div>
+        {ltx ? null : (
+          <div className="border-b border-gray-200 px-2 pb-2 dark:border-ui-border">
+            {searchField}
+          </div>
+        )}
         <IdolList
           key={favoriteGroup?.id ?? 'all'}
           search={normalizeIdolSearch(search)}
@@ -531,7 +524,6 @@ export default function JavIdolSidebar({ buildJavUrl, ltx = false }) {
           onSelect={select}
           preferChineseName={preferChineseName}
         />
-        {ltx ? <LibraryUpdatedAt /> : null}
       </div>
     </aside>
   )

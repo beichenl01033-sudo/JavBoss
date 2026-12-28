@@ -20,6 +20,12 @@ test(
     await command('Page.addScriptToEvaluateOnNewDocument', {
       source: `localStorage.setItem('javboss.ui-style', 'ltx'); window.fixtureVideos = ${JSON.stringify([video(1), video(2)])}`,
     })
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
     const header = `document.querySelector('.ltx-topbar')`
     const button = (scope, text) =>
@@ -115,6 +121,16 @@ test(
     await waitFor(
       `window.testStore.getState().viewMode === 'jav' && document.querySelector('.ltx-jav-layout')`
     )
+
+    // Phone widths fall back to the default layout until the shell has a mobile design.
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 600,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await waitFor(`!${header} && document.documentElement.dataset.ltxShell === undefined`)
+    assert.equal(await evaluate(`document.documentElement.dataset.uiStyle`), 'ltx')
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }
 )

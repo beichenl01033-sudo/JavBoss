@@ -85,7 +85,7 @@ export default function JavGrid({
             </div>
           )
       )}
-      <div className={gridClassName} style={gridStyle}>
+      <div className={gridClassName} style={gridStyle} data-portrait={presentation.portrait}>
         {items.map((item) => (
           <JavCard
             key={item.id || item.code}

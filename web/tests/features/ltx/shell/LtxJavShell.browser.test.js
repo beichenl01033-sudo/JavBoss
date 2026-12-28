@@ -46,35 +46,22 @@ test(
       true
     )
 
-    // Wide screens get seven columns unless display settings fix a count.
+    // The LTX auto-fill grid (200px minimum) gives seven columns at 1920px.
     assert.equal(
       await evaluate(
         `getComputedStyle(document.querySelector('.ltx-jav-grid')).gridTemplateColumns.split(' ').length`
       ),
       7
     )
-    // The card swaps the centred play button for a bottom action bar.
-    assert.equal(
-      await evaluate(`getComputedStyle(document.querySelector('.jav-card__play-overlay')).display`),
-      'none'
-    )
+    // Cover tools stack in the top-right corner, as on the LTX site.
     assert.deepEqual(
       await evaluate(
-        `[...document.querySelectorAll('.jav-card__hover-bar button')].map(b => b.textContent.trim())`
+        `['favorite', 'tags', 'edit'].map(name => getComputedStyle(document.querySelector('.jav-card__tool--' + name)).top)`
       ),
-      ['Play', 'Details']
+      ['8px', '44px', '80px']
     )
-    await evaluate(`[...document.querySelectorAll('.jav-card__hover-bar button')][1].click()`)
-    await waitFor(`document.querySelector('[role="dialog"]')`)
-    await command('Input.dispatchKeyEvent', {
-      type: 'keyDown',
-      key: 'Escape',
-      code: 'Escape',
-      windowsVirtualKeyCode: 27,
-    })
-    await waitFor(`!document.querySelector('[role="dialog"]')`)
 
-    // Idol rail: "All" and favourites rows, and the last library update.
+    // Idol rail: "All" and favourites rows; the toolbar shows the last library update.
     assert.deepEqual(
       await evaluate(
         `[...document.querySelectorAll('.ltx-rail-row')].map(b => [b.textContent.trim(), b.getAttribute('aria-current')])`
@@ -85,7 +72,7 @@ test(
       ]
     )
     assert.match(
-      await evaluate(`document.querySelector('.ltx-rail-updated').textContent`),
+      await evaluate(`document.querySelector('.ltx-toolbar .ltx-updated').textContent`),
       /^Updated 12\/01/
     )
     await evaluate(`window.testStore.getState().updateQuery({ javIdolIds: [7] })`)

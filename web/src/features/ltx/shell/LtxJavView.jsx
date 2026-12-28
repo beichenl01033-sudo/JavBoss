@@ -14,6 +14,7 @@ import {
   CatalogSegments,
   FilterButton,
   FilterSection,
+  LibraryUpdatedAt,
   SelectionControls,
   SortMenu,
 } from '@/features/ltx/shell/LtxToolbar'
@@ -138,6 +139,7 @@ export default function LtxJavView({
               onPlayPage={playPage}
               onPlayAll={playAll}
             />
+            <LibraryUpdatedAt />
           </div>
         </div>
         {loading ? (
