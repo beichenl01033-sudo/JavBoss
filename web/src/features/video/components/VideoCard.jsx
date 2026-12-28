@@ -26,6 +26,7 @@ import HighlightBadge from '@/features/highlights/components/HighlightBadge'
 import LtxBadges from '@/features/ltx/components/LtxBadges'
 import { hasLtxFilename } from '@/features/ltx/model'
 import CoverFramePreview from '@/features/playback/components/CoverFramePreview'
+import { normalizeRotation } from '@/features/playback/rotateButton'
 import { configFlag } from '@/utils/config'
 
 const coverButtonClassName =
@@ -97,6 +98,17 @@ function VideoCard({
     [video?.cover_screenshot_name || '', video?.updated_at || ''].join('|')
   )
   const thumbnailSrc = `/videos/${video.id}/thumbnail${thumbnailVersion ? `?v=${thumbnailVersion}` : ''}`
+  const entityRotation = useStore((state) =>
+    video?.id ? state.entities.video[video.id]?.rotation : undefined
+  )
+  const coverRotation = normalizeRotation(entityRotation ?? video?.rotation)
+  // Only the auto-captured thumbnail turns with the saved rotation; a user-picked
+  // custom cover keeps its own orientation. At 90/270 the rotated image must grow
+  // by the box aspect (16:9) to keep covering it without empty edges.
+  const thumbnailTransform =
+    coverRotation && !video?.cover_screenshot_name
+      ? `rotate(${coverRotation}deg)${coverRotation % 180 ? ' scale(1.7778)' : ''}`
+      : undefined
 
   const handleDirectoryClick = (event) => {
     event.stopPropagation()
@@ -205,6 +217,7 @@ function VideoCard({
           src={thumbnailSrc}
           alt={displayName}
           className="h-full w-full object-cover"
+          style={thumbnailTransform ? { transform: thumbnailTransform } : undefined}
           loading="lazy"
         />
         <CoverFramePreview

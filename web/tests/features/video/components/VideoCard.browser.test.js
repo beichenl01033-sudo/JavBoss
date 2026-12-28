@@ -187,3 +187,70 @@ test(
     await waitFor(`!${hint} && !${menu}`)
   }
 )
+
+test(
+  'video card covers follow the saved rotation, except user-picked custom covers',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-video-card-rotation-test',
+    })
+    await command('Page.enable')
+    await command('Page.addScriptToEvaluateOnNewDocument', {
+      source: `window.fixtureVideos = ${JSON.stringify([
+        {
+          id: 1,
+          location_id: 11,
+          path: 'a.mp4',
+          directory_id: 1,
+          directory_path: '/videos',
+          duration_sec: 100,
+          rotation: 90,
+          tags: [],
+        },
+        {
+          id: 2,
+          location_id: 22,
+          path: 'b.mp4',
+          directory_id: 1,
+          directory_path: '/videos',
+          duration_sec: 100,
+          rotation: 270,
+          cover_screenshot_name: 'shot.jpg',
+          tags: [],
+        },
+        {
+          id: 3,
+          location_id: 33,
+          path: 'c.mp4',
+          directory_id: 1,
+          directory_path: '/videos',
+          duration_sec: 100,
+          rotation: 0,
+          tags: [],
+        },
+      ])}`,
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
+    await waitFor(`document.querySelectorAll('.video-card').length === 3`)
+    const thumb = (n) =>
+      `document.querySelector('.video-card:nth-child(${n}) .video-card-cover img')`
+    // Auto-captured thumbnails turn with the saved rotation; 90/270 also scale to
+    // keep covering the 16:9 box.
+    assert.equal(await evaluate(`${thumb(1)}.style.transform`), 'rotate(90deg) scale(1.7778)')
+    // A user-picked custom cover keeps its own orientation.
+    assert.equal(await evaluate(`${thumb(2)}.style.transform`), '')
+    assert.equal(await evaluate(`${thumb(3)}.style.transform`), '')
+
+    // A rotation saved while the app runs turns the cover at once, and back.
+    await evaluate(
+      `window.testStore.getState().acceptMediaResponse('video', [{ id: 3, rotation: 180 }], undefined, false)`
+    )
+    await waitFor(`${thumb(3)}.style.transform === 'rotate(180deg)'`)
+    await evaluate(
+      `window.testStore.getState().acceptMediaResponse('video', [{ id: 3, rotation: 0 }], undefined, false)`
+    )
+    await waitFor(`${thumb(3)}.style.transform === ''`)
+    assert.deepEqual(await evaluate('window.appErrors'), [])
+  }
+)
