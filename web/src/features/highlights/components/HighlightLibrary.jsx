@@ -3,6 +3,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
+import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded'
 import AppModal from '@/shared/ui/AppModal'
 import WaterfallLoader from '@/shared/ui/WaterfallLoader'
 import HighlightModal from '@/features/highlights/components/HighlightModal'
@@ -35,7 +36,7 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
 
   useEffect(() => () => action.current?.abort(), [])
 
-  const play = async (video, time, continuous = false) => {
+  const play = async (video, time, continuous = false, layout = '') => {
     const controller = new AbortController()
     action.current = controller
     setBusy(true)
@@ -72,9 +73,17 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
         startIndex,
         previewSeconds: continuous ? seconds : 0,
         leadSeconds: lead,
+        layout,
         signal: controller.signal,
       })
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted && layout === 'grid')
+        setNotice(
+          zh(
+            `已在 ${result.tiles} 个窗口的四宫格中打开 ${result.count} 条亮点。鼠标停在哪块就只听哪块，停在正中心或移出区域恢复全部声音；空格全部暂停，→ 全部下一个，F 或双击放大，Esc 关闭。`,
+            `Opened ${result.count} highlights in a ${result.tiles}-window grid. Sound follows the pointer; rest on the centre or leave the grid to hear all. Space pauses all, → skips all, F or double-click zooms, Esc closes.`
+          )
+        )
+      else if (!controller.signal.aborted)
         setNotice(
           zh(
             `已在 MPV 中打开${continuous ? ` ${result.count} 条亮点的队列` : '选中的亮点'}。`,
@@ -181,6 +190,19 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
           >
             <PlayArrowRoundedIcon fontSize="small" />
             {busy ? zh('正在打开…', 'Opening…') : zh('连播当前范围', 'Play this scope')}
+          </button>
+          <button
+            type="button"
+            className="highlight-library__primary"
+            disabled={!enabled || loading || refreshing || busy || !data.total || Boolean(error)}
+            title={zh(
+              '把当前范围的亮点轮流分到四个窗口，同时播放',
+              'Deal this scope out to four windows that play at once'
+            )}
+            onClick={() => play(null, null, true, 'grid')}
+          >
+            <GridViewRoundedIcon fontSize="small" />
+            {zh('四宫格连播', 'Play in grid')}
           </button>
         </div>
       </div>

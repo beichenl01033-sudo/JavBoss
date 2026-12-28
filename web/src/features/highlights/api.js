@@ -24,7 +24,7 @@ export async function editHighlight(id, { time, label, revision }) {
 
 export async function playHighlights(
   videos,
-  { previewSeconds = 0, leadSeconds = 0, startIndex = 0, signal } = {}
+  { previewSeconds = 0, leadSeconds = 0, startIndex = 0, layout = '', signal } = {}
 ) {
   const res = await apiFetch('/videos/playlist', {
     signal,
@@ -36,6 +36,8 @@ export async function playHighlights(
       preview_seconds: previewSeconds,
       lead_seconds: leadSeconds,
       start_index: startIndex,
+      // "grid" deals the highlights out to four tiled MPV windows.
+      ...(layout ? { layout } : {}),
       items: videos.map((video) => ({
         video_id: video.id,
         location_id: video.location_id || 0,

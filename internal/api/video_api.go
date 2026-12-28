@@ -549,6 +549,7 @@ func playVideoFile(c *gin.Context) {
 
 var openSystemPlaylist = util.OpenPlaylist
 var playMPVPlaylistFrom = mpv.PlayPlaylistFrom
+var playMPVGrid = mpv.PlayGrid
 
 // playVideoPlaylist accepts ordered items (video_id, optional location_id) and
 // player: "mpv" (default) or "system" (local access, opens an M3U8 playlist).
@@ -557,6 +558,7 @@ var playMPVPlaylistFrom = mpv.PlayPlaylistFrom
 // while retaining all of that video's marks in the resulting playlist.
 // preview_seconds=0 selects manual playback; 0<preview_seconds<=600 auto-advances
 // marks. lead_seconds (0..60) adds context before each mark. Both require MPV.
+// layout="grid" deals the entries out to up to four tiled MPV windows (MPV only).
 // Other entries whose location or file no longer exists are skipped and counted
 // in skipped; a missing start entry fails with 404.
 func playVideoPlaylist(c *gin.Context) {
@@ -577,6 +579,10 @@ func playVideoPlaylist(c *gin.Context) {
 
 	if req.Player != "" && req.Player != "mpv" && req.Player != "system" {
 		respondLocalizedError(c, http.StatusBadRequest, "播放器参数无效", "Invalid player")
+		return
+	}
+	if req.Layout != "" && (req.Layout != "grid" || req.Player == "system") {
+		respondLocalizedError(c, http.StatusBadRequest, "播放布局参数无效（四宫格仅支持 MPV）", "Invalid playback layout (grid requires MPV)")
 		return
 	}
 	if req.Player == "system" && isRemoteRequest(c.Request.RemoteAddr) {
@@ -743,6 +749,20 @@ func playVideoPlaylist(c *gin.Context) {
 		return
 	}
 
+	if req.Layout == "grid" {
+		tiles, err := playMPVGrid(items, playlistStartIndex)
+		if err != nil {
+			logging.Error("play video grid error: %v", err)
+			if strings.Contains(err.Error(), "mpv not found") {
+				respondLocalizedError(c, http.StatusServiceUnavailable, "未找到 MPV 播放器", err.Error())
+				return
+			}
+			respondLocalizedError(c, http.StatusInternalServerError, "四宫格播放启动失败", "Failed to start grid playback")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "count": len(items), "video_count": len(req.Items) - skipped, "skipped": skipped, "tiles": tiles})
+		return
+	}
 	if err := playMPVPlaylistFrom(items, playlistStartIndex); err != nil {
 		logging.Error("play video playlist error: %v", err)
 		if strings.Contains(err.Error(), "mpv not found") {
@@ -1579,6 +1599,8 @@ type videoPlaylistRequest struct {
 	HighlightMode  bool                       `json:"highlight_mode"`
 	PreviewSeconds float64                    `json:"preview_seconds"`
 	LeadSeconds    float64                    `json:"lead_seconds"`
+	// Layout "grid" plays the entries in up to four tiled MPV windows.
+	Layout string `json:"layout"`
 }
 
 func resolveVideoPathFromBody(c *gin.Context) (string, string, error) {

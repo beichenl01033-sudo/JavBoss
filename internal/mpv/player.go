@@ -45,6 +45,9 @@ type PlayOptions struct {
 	SaveSubtitleSelection   SubtitleSelectionSaver
 	Rotation                int
 	SaveRotation            RotationSaver
+	// WindowArgs are extra MPV options that place a new player window, such as
+	// a highlight grid tile. They only apply when a process starts.
+	WindowArgs []string
 }
 
 // PlaylistItem describes one file in an MPV playlist.
@@ -630,6 +633,7 @@ func buildCommandArgs(path string, options PlayOptions, ipcPath string, startIdl
 		args = append(args, "--osd-playing-msg="+hotkeyHint)
 	}
 	args = append(args, buildPlaybackStartArgs(options)...)
+	args = append(args, options.WindowArgs...)
 	args = append(args, "--input-conf="+inputConfPath)
 	if strings.TrimSpace(path) != "" {
 		if title := strings.TrimSpace(options.Title); title != "" {

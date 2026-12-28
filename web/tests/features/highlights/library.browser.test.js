@@ -35,7 +35,7 @@ test(
           await new Promise(resolve=>setTimeout(resolve,40)); window.previewActive--;
           return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#6583a1"/></svg>',{headers:{'Content-Type':'image/svg+xml'}});
         }
-        if(url.pathname==='/videos/playlist') return Response.json({count:27});
+        if(url.pathname==='/videos/playlist') return Response.json(JSON.parse(init.body).layout==='grid'?{count:27,tiles:4}:{count:27});
         return original(input,init);
       };
     })()`)
@@ -70,6 +70,23 @@ test(
     assert.equal(body.start_index, 1)
     assert.equal(body.items[1].highlight_time, 60)
     assert.equal(body.preview_seconds, 30)
+    assert.equal(body.layout, undefined)
+    // The grid entry plays the whole scope in four windows with the same options.
+    await waitFor(`!${library}.querySelector('.highlight-library__primary').disabled`)
+    await evaluate(
+      `[...${library}.querySelectorAll('button')].find(b=>b.textContent.trim()==='Play in grid').click()`
+    )
+    await waitFor(`window.libraryRequests.filter(r=>r.url==='/videos/playlist').length===3`)
+    body = await evaluate(
+      `window.libraryRequests.filter(r=>r.url==='/videos/playlist').at(-1).body`
+    )
+    assert.equal(body.layout, 'grid')
+    assert.equal(body.items.length, 9)
+    assert.equal(body.start_index, 0)
+    assert.equal(body.preview_seconds, 30)
+    await waitFor(
+      `${library}.querySelector('[role="status"]')?.textContent.includes('4-window grid')`
+    )
     const queries = await evaluate(
       `window.libraryRequests.filter(r=>r.url.startsWith('/videos?')).map(r=>r.url)`
     )

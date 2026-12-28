@@ -30,8 +30,12 @@ func TestHighlightAPIAndQueuePreserveTimeZeroAndSidecars(t *testing.T) {
 	deps := newTestDependencies()
 	deps.database, deps.config = database, &common.Config{DatabasePath: filepath.Join(root, "test.db")}
 	deps.bindDatabase(t)
-	previousPlay := playMPVPlaylistFrom
-	t.Cleanup(func() { playMPVPlaylistFrom = previousPlay; sqlDB, _ := database.DB(); _ = sqlDB.Close() })
+	previousPlay, previousGrid := playMPVPlaylistFrom, playMPVGrid
+	t.Cleanup(func() {
+		playMPVPlaylistFrom, playMPVGrid = previousPlay, previousGrid
+		sqlDB, _ := database.DB()
+		_ = sqlDB.Close()
+	})
 	dir := models.Directory{Path: root}
 	video := models.Video{Fingerprint: "highlight-api", DurationSec: 100}
 	for _, value := range []any{&dir, &video} {
@@ -113,6 +117,24 @@ func TestHighlightAPIAndQueuePreserveTimeZeroAndSidecars(t *testing.T) {
 	if playedStart != 1 || len(played) != 2 {
 		t.Fatalf("selected point did not preserve preceding entries: start=%d items=%d", playedStart, len(played))
 	}
+	// The grid layout receives the same expanded highlights and start entry.
+	var gridItems []mpv.PlaylistItem
+	gridStart := -1
+	playMPVGrid = func(items []mpv.PlaylistItem, index int) (int, error) {
+		gridItems, gridStart = items, index
+		return min(4, len(items)), nil
+	}
+	played = nil
+	queue.Layout = "grid"
+	gridResponse := request("POST", "/videos/playlist", queue, 200)
+	if played != nil || gridStart != 1 || len(gridItems) != 2 || gridItems[1].Highlight.Time != 20 || !strings.Contains(gridResponse.Body.String(), `"tiles":2`) {
+		t.Fatalf("grid playback: start=%d items=%d body=%s", gridStart, len(gridItems), gridResponse.Body)
+	}
+	queue.Layout = "mosaic"
+	request("POST", "/videos/playlist", queue, 400)
+	queue.Layout, queue.Player = "grid", "system"
+	request("POST", "/videos/playlist", queue, 400)
+	queue.Layout, queue.Player = "", "mpv"
 	// The input start index selects a video, not its expanded point offset.
 	other := models.Video{Fingerprint: "highlight-api-other"}
 	if err := database.Create(&other).Error; err != nil {
