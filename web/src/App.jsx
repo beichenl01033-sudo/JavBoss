@@ -217,8 +217,8 @@ export default function App() {
   })
 
   const isJavMode = viewMode === 'jav'
-  // The LTX style replaces the JAV list's chrome; other pages keep the default layout.
-  const ltxShell = useAppTheme().uiStyle === 'ltx' && isJavMode && javTab === 'list'
+  // The LTX style replaces the JAV and video lists' chrome; other pages keep the default layout.
+  const ltxShell = useAppTheme().uiStyle === 'ltx' && (!isJavMode || javTab === 'list')
   const listName = activeListName({ viewMode, javTab })
   const list = useActiveList(
     listName,
@@ -563,6 +563,52 @@ export default function App() {
     onTagClick: handleJavTagClick,
   }
 
+  const ltxToolbar = ltxShell
+    ? {
+        filterItems: activeFilterItems,
+        hasActiveControlFilter: isJavMode && javFavoriteRatingEnabled,
+        onClearFilters: handleClearActiveFilters,
+        onOpenFilterEditor: () => {
+          setJavQueryEditorOpen(true)
+          loadJavTags()
+        },
+        onOpenTags: handleOpenTagModal,
+        onApplyJavTags: handleApplyJavTags,
+        favoriteRating: {
+          enabled: javFavoriteRatingEnabled,
+          min: javFavoriteRatingMin,
+          max: javFavoriteRatingMax,
+          onEnabledChange: handleFavoriteRatingEnabledChange,
+          onRangeChange: handleFavoriteRatingRangeChange,
+        },
+        selection: isJavMode
+          ? {
+              count: javSelection.count,
+              busy: list.loading || javSelection.busy,
+              pageAvailable: selectionPageAvailable,
+              allAvailable: selectionAllAvailable,
+              onSelectPage: javSelection.selectPage,
+              onDeselectPage: javSelection.deselectPage,
+              onSelectAll: javSelection.selectAll,
+              onDeselectAll: javSelection.deselectAll,
+              onOpenOps: javSelection.openOps,
+              onClear: javSelection.clear,
+            }
+          : {
+              count: selectedCount,
+              busy: list.loading || videoBulkActionBusy || selectionPlaying || selectionDeleting,
+              pageAvailable: selectionPageAvailable,
+              allAvailable: selectionAllAvailable,
+              onSelectPage: handleSelectVideoPage,
+              onDeselectPage: handleDeselectVideoPage,
+              onSelectAll: handleSelectAllVideos,
+              onDeselectAll: handleDeselectAllVideos,
+              onOpenOps: () => setSelectionOpsOpen(true),
+              onClear: clearSelection,
+            },
+      }
+    : null
+
   if (migration)
     return (
       <main className="page-main p-6" aria-busy={!migration.error}>
@@ -731,39 +777,45 @@ export default function App() {
       />
       {ltxShell ? (
         <LtxTopBar
+          mode={isJavMode ? 'jav' : 'video'}
           onHome={handleHomeClick}
           onSelectTab={handleSelectSideTab}
-          onOpenJavTagModal={handleOpenJavTagModal}
+          onOpenTags={isJavMode ? handleOpenJavTagModal : handleOpenTagModal}
           onOpenDownload={() => setDownloadOpen(true)}
           onOpenDisplaySettings={openDisplaySettings}
           onOpenGlobalSettings={() => openSettings()}
-          searchInput={javSearchInput}
-          searchHref={javSearchHref}
+          searchInput={isJavMode ? javSearchInput : searchInput}
+          searchHref={isJavMode ? javSearchHref : searchHref}
           searchReadOnly={activeFilterItems.some(
-            (item) => item.pinned && item.key === 'jav-search'
+            (item) => item.pinned && item.key === (isJavMode ? 'jav-search' : 'video-search')
           )}
-          onSearchInputChange={changeJavSearchInput}
-          onSubmitSearch={submitJavSearch}
-          onRandomClick={handleJavRandomClick}
+          onSearchInputChange={isJavMode ? changeJavSearchInput : changeSearchInput}
+          onSubmitSearch={isJavMode ? submitJavSearch : submitSearch}
+          onRandomClick={isJavMode ? handleJavRandomClick : handleVideoRandomClick}
           randomActive={Boolean(list.randomMode)}
-          favorites={{
-            groups: activeFavoriteGroups,
-            loading: activeFavoriteGroupsLoading,
-            error: activeFavoriteGroupsError,
-            selectedGroupId: activeSelectedFavoriteGroupId,
-            buildGroupUrl: (groupId) =>
-              buildJavUrl({ page: 1, tab: javTab, favoriteGroupId: groupId }),
-            onOpen: () => loadJavFavoriteGroups(activeFavoriteEntityType, { force: true }),
-            onSelect: (groupId) => handleFavoriteGroupSelect(activeFavoriteEntityType, groupId),
-            onOpenManager: (group) => {
-              const groupId = Number(group?.id)
-              setFavoriteManageEntityType(activeFavoriteEntityType)
-              setIdolFavoriteManageEditGroupId(
-                Number.isFinite(groupId) && groupId > 0 ? groupId : null
-              )
-              setIdolFavoriteManageOpen(true)
-            },
-          }}
+          favorites={
+            isJavMode
+              ? {
+                  groups: activeFavoriteGroups,
+                  loading: activeFavoriteGroupsLoading,
+                  error: activeFavoriteGroupsError,
+                  selectedGroupId: activeSelectedFavoriteGroupId,
+                  buildGroupUrl: (groupId) =>
+                    buildJavUrl({ page: 1, tab: javTab, favoriteGroupId: groupId }),
+                  onOpen: () => loadJavFavoriteGroups(activeFavoriteEntityType, { force: true }),
+                  onSelect: (groupId) =>
+                    handleFavoriteGroupSelect(activeFavoriteEntityType, groupId),
+                  onOpenManager: (group) => {
+                    const groupId = Number(group?.id)
+                    setFavoriteManageEntityType(activeFavoriteEntityType)
+                    setIdolFavoriteManageEditGroupId(
+                      Number.isFinite(groupId) && groupId > 0 ? groupId : null
+                    )
+                    setIdolFavoriteManageOpen(true)
+                  },
+                }
+              : null
+          }
         />
       ) : null}
 
@@ -793,39 +845,7 @@ export default function App() {
                 javSelection={javSelection}
                 bulkPlaybackEnabled={bulkPlaybackEnabled}
                 javCardActions={javCardActions}
-                ltxToolbar={
-                  ltxShell
-                    ? {
-                        filterItems: activeFilterItems,
-                        hasActiveControlFilter: javFavoriteRatingEnabled,
-                        onClearFilters: handleClearActiveFilters,
-                        onOpenFilterEditor: () => {
-                          setJavQueryEditorOpen(true)
-                          loadJavTags()
-                        },
-                        onApplyJavTags: handleApplyJavTags,
-                        favoriteRating: {
-                          enabled: javFavoriteRatingEnabled,
-                          min: javFavoriteRatingMin,
-                          max: javFavoriteRatingMax,
-                          onEnabledChange: handleFavoriteRatingEnabledChange,
-                          onRangeChange: handleFavoriteRatingRangeChange,
-                        },
-                        selection: {
-                          count: javSelection.count,
-                          busy: list.loading || javSelection.busy,
-                          pageAvailable: selectionPageAvailable,
-                          allAvailable: selectionAllAvailable,
-                          onSelectPage: javSelection.selectPage,
-                          onDeselectPage: javSelection.deselectPage,
-                          onSelectAll: javSelection.selectAll,
-                          onDeselectAll: javSelection.deselectAll,
-                          onOpenOps: javSelection.openOps,
-                          onClear: javSelection.clear,
-                        },
-                      }
-                    : null
-                }
+                ltxToolbar={ltxToolbar}
               />
             ) : (
               <VideoRoute
@@ -850,6 +870,7 @@ export default function App() {
                 handleDeleteVideo={handleDeleteVideo}
                 handleVideoTagClick={handleVideoTagClick}
                 onWaterfallModeChange={(enabled) => setWaterfallMode(listName, enabled)}
+                ltxToolbar={ltxToolbar}
               />
             )}
           </JavDetailNavigationContext.Provider>

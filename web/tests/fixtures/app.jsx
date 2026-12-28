@@ -93,12 +93,24 @@ window.fetch = async (input, init = {}) => {
     return Response.json(config)
   }
   if (url.pathname === '/directories')
-    return Response.json([{ id: 1, path: '/videos', enabled: true }])
+    return Response.json([
+      {
+        id: 1,
+        path: '/videos',
+        enabled: true,
+        last_scan_summary: window.fixtureScanFinishedAt
+          ? { finished_at_unix_ms: window.fixtureScanFinishedAt }
+          : undefined,
+      },
+    ])
   if (url.pathname === '/directories/auto-scan') {
     if (init.body) Object.assign(autoScan, JSON.parse(init.body))
     return Response.json(autoScan)
   }
-  if (url.pathname === '/videos') return Response.json({ items: [], total: 0 })
+  if (url.pathname === '/videos') {
+    const items = window.fixtureVideos || []
+    return Response.json({ items, total: items.length })
+  }
   if (url.pathname === '/videos/watched-time') return Response.json({ videos: [], javs: [] })
   if (url.pathname === '/downloads')
     return Response.json({ items: [], total: 0, counts: { active: 0, completed: 0, failed: 0 } })

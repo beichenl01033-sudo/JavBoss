@@ -9,7 +9,13 @@ test(
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
     await command('Page.enable')
     await command('Page.addScriptToEvaluateOnNewDocument', {
-      source: `localStorage.setItem('javboss.ui-style', 'ltx')`,
+      source: `localStorage.setItem('javboss.ui-style', 'ltx'); window.fixtureScanFinishedAt = Date.UTC(2026, 11, 1, 8, 30)`,
+    })
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1920,
+      height: 1000,
+      deviceScaleFactor: 1,
+      mobile: false,
     })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
     const header = `document.querySelector('.ltx-topbar')`
@@ -38,6 +44,55 @@ test(
         `getComputedStyle(document.documentElement).getPropertyValue('--topbar-height').trim() === ${header}.getBoundingClientRect().height + 'px'`
       ),
       true
+    )
+
+    // Wide screens get seven columns unless display settings fix a count.
+    assert.equal(
+      await evaluate(
+        `getComputedStyle(document.querySelector('.ltx-jav-grid')).gridTemplateColumns.split(' ').length`
+      ),
+      7
+    )
+    // The card swaps the centred play button for a bottom action bar.
+    assert.equal(
+      await evaluate(`getComputedStyle(document.querySelector('.jav-card__play-overlay')).display`),
+      'none'
+    )
+    assert.deepEqual(
+      await evaluate(
+        `[...document.querySelectorAll('.jav-card__hover-bar button')].map(b => b.textContent.trim())`
+      ),
+      ['Play', 'Details']
+    )
+    await evaluate(`[...document.querySelectorAll('.jav-card__hover-bar button')][1].click()`)
+    await waitFor(`document.querySelector('[role="dialog"]')`)
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+    await waitFor(`!document.querySelector('[role="dialog"]')`)
+
+    // Idol rail: "All" and favourites rows, and the last library update.
+    assert.deepEqual(
+      await evaluate(
+        `[...document.querySelectorAll('.ltx-rail-row')].map(b => [b.textContent.trim(), b.getAttribute('aria-current')])`
+      ),
+      [
+        ['All', 'true'],
+        ['Favorites', null],
+      ]
+    )
+    assert.match(
+      await evaluate(`document.querySelector('.ltx-rail-updated').textContent`),
+      /^Updated 12\/01/
+    )
+    await evaluate(`window.testStore.getState().updateQuery({ javIdolIds: [7] })`)
+    await waitFor(`!document.querySelector('.ltx-rail-row[aria-current]')`)
+    await evaluate(`document.querySelector('.ltx-rail-row').click()`)
+    await waitFor(
+      `window.testStore.getState().javIdolIds.length === 0 && document.querySelector('.ltx-rail-row[aria-current]')`
     )
 
     // "/" focuses search; typing applies the search live.

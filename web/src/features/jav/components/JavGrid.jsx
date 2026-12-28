@@ -14,6 +14,7 @@ export default function JavGrid({
   selectedIds,
   selectionDisabled = false,
   columns = 0,
+  gridClassName: extraGridClassName = '',
   openFileLabel,
   onManageVideoPlay,
   onManageVideoOpenFile,
@@ -52,7 +53,7 @@ export default function JavGrid({
   const hasItems = Array.isArray(items) && items.length > 0
   const columnCount = Number.isFinite(Number(columns)) ? Math.floor(Number(columns)) : 0
   const fixedColumnCount = columnCount > 0 ? Math.min(columnCount, 12) : 0
-  const gridClassName = 'grid gap-4'
+  const gridClassName = `grid gap-4 ${extraGridClassName}`
   const gridStyle = fixedColumnCount
     ? { gridTemplateColumns: `repeat(${fixedColumnCount}, minmax(0, 1fr))` }
     : {

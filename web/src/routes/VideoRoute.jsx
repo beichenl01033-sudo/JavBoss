@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useCallback } from 'react'
 import { useEventCallback } from '@mui/material/utils'
 import VideoView from '@/features/video/components/VideoView'
+import LtxVideoView from '@/features/ltx/shell/LtxVideoView'
 
 export default function VideoRoute({
   list,
@@ -26,6 +27,7 @@ export default function VideoRoute({
   handleDeleteVideo,
   handleVideoTagClick,
   onWaterfallModeChange,
+  ltxToolbar,
 }) {
   const { page, lastPage, setPage } = list
   const { sortOrder, videoTempSort, setVideoTempSort, selectedVideoIds, toggleSelectVideo } =
@@ -48,8 +50,11 @@ export default function VideoRoute({
     },
     [page, setPage]
   )
+  // The LTX shell supplies toolbar handlers only while that style is active.
+  const View = ltxToolbar ? LtxVideoView : VideoView
   return (
-    <VideoView
+    <View
+      ltxToolbar={ltxToolbar}
       list={list}
       videoTempSort={videoTempSort}
       videoGlobalSort={sortOrder}

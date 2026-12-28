@@ -525,6 +525,12 @@
   justify-content: center;
 }
 
+/* Outside the JAV list the waterfall switch is fixed under the top bar; keep it with the pagination. */
+.ltx-bottom-pagination .pagination-waterfall {
+  position: static;
+  transform: none;
+}
+
 /* Idol rail */
 :root[data-ltx-shell='true'] .jav-idol-sidebar {
   border-right: 1px solid #1c1c21;
@@ -548,4 +554,185 @@
 :root[data-ltx-shell='true'] .jav-idol-sidebar-avatar {
   width: 30px;
   height: 30px;
+}
+
+/* Card hover bar: hidden in the default style, replaces the centred play button here. */
+.jav-card__hover-bar {
+  display: none;
+}
+
+:root[data-ui-style='ltx'] .jav-card__play-overlay {
+  display: none;
+}
+
+:root[data-ui-style='ltx'] .jav-card__hover-bar {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 10;
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+/* :focus-visible, not :focus-within, so the bar hides again after a mouse-opened dialog closes. */
+:root[data-ui-style='ltx'] .jav-card__cover:hover .jav-card__hover-bar,
+:root[data-ui-style='ltx']
+  .card-hover-scope:has(:focus-visible:not(.card-modal-trigger))
+  .jav-card__hover-bar,
+:root[data-ui-style='ltx'] .jav-card__hover-bar:has(:focus-visible) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  :root[data-ui-style='ltx'] .jav-card__hover-bar {
+    opacity: 1;
+  }
+}
+
+.ltx-card-action {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(10, 10, 12, 0.78);
+  padding: 0 11px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  backdrop-filter: blur(4px);
+}
+
+.ltx-card-action svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ltx-card-action:hover:not(:disabled) {
+  background: rgba(30, 30, 36, 0.92);
+}
+
+.ltx-card-action--primary {
+  border-color: transparent;
+  background: var(--ltx-accent);
+}
+
+.ltx-card-action--primary:hover:not(:disabled) {
+  background: #e11d48;
+}
+
+.ltx-card-action:disabled {
+  opacity: 0.5;
+}
+
+/* Grid columns. Inline styles from the grids set the default template, hence !important. */
+.ltx-jav-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+@media (min-width: 640px) {
+  .ltx-jav-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (min-width: 960px) {
+  .ltx-jav-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (min-width: 1240px) {
+  .ltx-jav-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (min-width: 1520px) {
+  .ltx-jav-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (min-width: 1800px) {
+  .ltx-jav-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+  }
+}
+
+:root[data-ui-style='ltx'] .ltx-jav-grid,
+:root[data-ui-style='ltx'] .ltx-video-grid {
+  gap: 14px;
+}
+
+.ltx-video-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)) !important;
+}
+
+@media (min-width: 1800px) {
+  .ltx-video-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Idol rail rows and footer */
+.ltx-rail-rows {
+  display: grid;
+  gap: 2px;
+  padding: 0 4px 6px;
+}
+
+.ltx-rail-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 6px 8px;
+  color: #c9c9d1;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ltx-rail-row:hover {
+  background: #1f1f25;
+  color: #fff;
+}
+
+.ltx-rail-row[aria-current='true'] {
+  background: var(--ltx-accent-surface);
+  color: var(--ltx-accent-text);
+}
+
+.ltx-rail-updated {
+  flex-shrink: 0;
+  border-top: 1px solid #1c1c21;
+  padding: 8px 10px;
+  color: #71717a;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Video cards */
+:root[data-ui-style='ltx'] .video-card {
+  border-color: #222228;
+  border-radius: var(--ltx-radius);
+  background: rgb(var(--ui-surface));
+  box-shadow: none;
+}
+
+:root[data-ui-style='ltx'] .video-card:hover {
+  border-color: #3a3a44;
+}
+
+:root[data-ui-style='ltx'] .video-card-cover {
+  background: #101013;
+}
+
+:root[data-ui-style='ltx'] .video-card-tag {
+  border-radius: 999px;
+  padding-inline: 6px;
 }

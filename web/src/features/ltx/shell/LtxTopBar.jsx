@@ -14,6 +14,7 @@ import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import DisplaySettingsOutlinedIcon from '@mui/icons-material/DisplaySettingsOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
+import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined'
 import { useStore } from '@/store'
 import { useAppTheme } from '@/app/theme/AppThemeProvider'
 import { FavoriteGroupMenu } from '@/app/layout/TopBar'
@@ -29,11 +30,18 @@ const SECTIONS = [
   ['series', zh('系列', 'Series')],
 ]
 
-const QUICK_SORTS = [
-  { value: 'favorite_rating', label: zh('评分', 'Rating'), icon: StarRoundedIcon },
-  { value: 'watched', label: zh('热门', 'Popular'), icon: WhatshotOutlinedIcon },
-  { value: 'release', label: zh('新作', 'New'), icon: NewReleasesOutlinedIcon },
-]
+const QUICK_SORTS = {
+  jav: [
+    { value: 'favorite_rating', label: zh('评分', 'Rating'), icon: StarRoundedIcon },
+    { value: 'watched', label: zh('热门', 'Popular'), icon: WhatshotOutlinedIcon },
+    { value: 'release', label: zh('新作', 'New'), icon: NewReleasesOutlinedIcon },
+  ],
+  video: [
+    { value: 'recent', label: zh('新加入', 'Recent'), icon: NewReleasesOutlinedIcon },
+    { value: 'watched', label: zh('热门', 'Popular'), icon: WhatshotOutlinedIcon },
+    { value: 'duration', label: zh('时长', 'Duration'), icon: TimerOutlinedIcon },
+  ],
+}
 
 const STOCK_OPTIONS = [
   ['', zh('全部', 'All')],
@@ -50,13 +58,14 @@ function isEditableTarget(target) {
 }
 
 /**
- * The LTX-style header for the JAV list. It replaces the side rail and the
- * default top bar while the LTX style is on, reusing the same app handlers.
+ * The LTX-style header for the JAV and video lists. It replaces the side rail and
+ * the default top bar while the LTX style is on, reusing the same app handlers.
  */
 export default function LtxTopBar({
+  mode = 'jav',
   onHome,
   onSelectTab,
-  onOpenJavTagModal,
+  onOpenTags,
   onOpenDownload,
   onOpenDisplaySettings,
   onOpenGlobalSettings,
@@ -76,13 +85,18 @@ export default function LtxTopBar({
   const [favoritesOpen, setFavoritesOpen] = useState(false)
   const favoritesRef = useRef(null)
   const { setUiStyle } = useAppTheme()
-  const { sort, setJavTempSort, ltxLocal } = useStore(
+  const isVideo = mode === 'video'
+  // A video quick sort is active only as a temporary sort, so clicking it again restores the default.
+  const { sort, setTempSort, ltxLocal } = useStore(
     useShallow((state) => ({
-      sort: resolveJavSort(state).sort,
-      setJavTempSort: state.setJavTempSort,
+      sort: isVideo ? state.videoTempSort : resolveJavSort(state).sort,
+      setTempSort: isVideo ? state.setVideoTempSort : state.setJavTempSort,
       ltxLocal: normalizeLtxLocal(state.ltxLocal),
     }))
   )
+  const searchLabel = isVideo
+    ? zh('搜索文件名', 'Search filename')
+    : zh('搜索番号 / 标题 / 女优', 'Search code / title / idol')
 
   // The hidden default top bar keeps measuring itself; ltx.css maps --topbar-height
   // to this value so sticky content follows the LTX header instead.
@@ -162,7 +176,7 @@ export default function LtxTopBar({
         {SECTIONS.map(([tab, label]) => (
           <MenuItem
             key={tab}
-            selected={tab === 'list'}
+            selected={tab === (isVideo ? 'video' : 'list')}
             onClick={() => {
               setNavAnchor(null)
               onSelectTab?.(tab)
@@ -174,7 +188,7 @@ export default function LtxTopBar({
         <MenuItem
           onClick={() => {
             setNavAnchor(null)
-            onOpenJavTagModal?.()
+            onOpenTags?.()
           }}
         >
           {zh('标签', 'Tags')}
@@ -191,8 +205,8 @@ export default function LtxTopBar({
             onSearchInputChange?.(event.target.value, { composing: event.nativeEvent.isComposing })
           }
           onCompositionEnd={(event) => onSearchInputChange?.(event.currentTarget.value)}
-          placeholder={zh('搜索番号 / 标题 / 女优', 'Search code / title / idol')}
-          aria-label={zh('搜索番号 / 标题 / 女优', 'Search code / title / idol')}
+          placeholder={searchLabel}
+          aria-label={searchLabel}
         />
         <a
           className="sr-only"
@@ -210,7 +224,7 @@ export default function LtxTopBar({
       </form>
 
       <div className="ltx-topbar__pills" role="group" aria-label={zh('快捷排序', 'Quick sort')}>
-        {QUICK_SORTS.map(({ value, label, icon: Icon }) => {
+        {QUICK_SORTS[mode].map(({ value, label, icon: Icon }) => {
           const active = !randomActive && sort === value
           return (
             <button
@@ -218,7 +232,7 @@ export default function LtxTopBar({
               type="button"
               className={`ltx-pill ${active ? 'ltx-pill--active' : ''}`}
               aria-pressed={active}
-              onClick={() => setJavTempSort?.(active ? '' : value)}
+              onClick={() => setTempSort?.(active ? '' : value)}
             >
               <Icon sx={{ fontSize: 15 }} />
               {label}
@@ -270,40 +284,42 @@ export default function LtxTopBar({
       </div>
 
       <div className="ltx-topbar__end">
-        <div ref={favoritesRef} className="relative">
-          <button
-            type="button"
-            className={`ltx-pill ${selectedFavorite ? 'ltx-pill--active' : ''}`}
-            aria-haspopup="dialog"
-            aria-expanded={favoritesOpen}
-            onClick={() => {
-              if (!favoritesOpen) favorites?.onOpen?.()
-              setFavoritesOpen((open) => !open)
-            }}
-          >
-            <FavoriteBorderRoundedIcon sx={{ fontSize: 15 }} />
-            <span className="max-w-28 truncate">
-              {selectedFavorite?.name || zh('收藏', 'Favorites')}
-            </span>
-          </button>
-          {favoritesOpen ? (
-            <div className="ltx-favorites-menu">
-              <FavoriteGroupMenu
-                title={zh('作品收藏夹', 'Work favorites')}
-                groups={favorites?.groups}
-                selectedGroupId={favorites?.selectedGroupId}
-                loading={favorites?.loading}
-                error={favorites?.error}
-                buildGroupUrl={favorites?.buildGroupUrl}
-                onSelect={(groupId) => {
-                  favorites?.onSelect?.(groupId)
-                  setFavoritesOpen(false)
-                }}
-                onOpenManager={(group) => favorites?.onOpenManager?.(group)}
-              />
-            </div>
-          ) : null}
-        </div>
+        {favorites ? (
+          <div ref={favoritesRef} className="relative">
+            <button
+              type="button"
+              className={`ltx-pill ${selectedFavorite ? 'ltx-pill--active' : ''}`}
+              aria-haspopup="dialog"
+              aria-expanded={favoritesOpen}
+              onClick={() => {
+                if (!favoritesOpen) favorites?.onOpen?.()
+                setFavoritesOpen((open) => !open)
+              }}
+            >
+              <FavoriteBorderRoundedIcon sx={{ fontSize: 15 }} />
+              <span className="max-w-28 truncate">
+                {selectedFavorite?.name || zh('收藏', 'Favorites')}
+              </span>
+            </button>
+            {favoritesOpen ? (
+              <div className="ltx-favorites-menu">
+                <FavoriteGroupMenu
+                  title={zh('作品收藏夹', 'Work favorites')}
+                  groups={favorites?.groups}
+                  selectedGroupId={favorites?.selectedGroupId}
+                  loading={favorites?.loading}
+                  error={favorites?.error}
+                  buildGroupUrl={favorites?.buildGroupUrl}
+                  onSelect={(groupId) => {
+                    favorites?.onSelect?.(groupId)
+                    setFavoritesOpen(false)
+                  }}
+                  onOpenManager={(group) => favorites?.onOpenManager?.(group)}
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <button
           type="button"
           className="ltx-icon-button"

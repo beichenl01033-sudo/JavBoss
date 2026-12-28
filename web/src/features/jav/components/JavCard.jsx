@@ -245,7 +245,7 @@ function JavCard(props) {
             onClick={(event) => handleCoverClick(event, handleOpenDetail)}
             aria-label={zh(`查看 ${code || 'JAV'} 详情`, `View ${code || 'JAV'} details`)}
           />
-          <div className="jav-card-cover-action card-hover-focus-visible pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-black/0 text-white opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="jav-card__play-overlay jav-card-cover-action card-hover-focus-visible pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-black/0 text-white opacity-0 transition-opacity group-hover:opacity-100">
             <button
               onClick={(event) => handleCoverClick(event, handlePlay)}
               disabled={!canPlay}
@@ -263,6 +263,27 @@ function JavCard(props) {
               >
                 <path d="M8 5v14l11-7z" />
               </svg>
+            </button>
+          </div>
+          {/* The LTX style swaps the centred play button for this bottom action bar. */}
+          <div className="jav-card__hover-bar jav-card-cover-action">
+            <button
+              type="button"
+              className="card-modal-trigger ltx-card-action ltx-card-action--primary"
+              onClick={(event) => handleCoverClick(event, handlePlay)}
+              disabled={!canPlay}
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+              {zh('播放', 'Play')}
+            </button>
+            <button
+              type="button"
+              className="card-modal-trigger ltx-card-action"
+              onClick={(event) => handleCoverClick(event, handleOpenDetail)}
+            >
+              {zh('详情', 'Details')}
             </button>
           </div>
           <div
