@@ -3,7 +3,6 @@ import { useShallow } from 'zustand/react/shallow'
 import { Menu, MenuItem } from '@mui/material'
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded'
 import SearchIcon from '@mui/icons-material/Search'
-import StarRoundedIcon from '@mui/icons-material/StarRounded'
 import WhatshotOutlinedIcon from '@mui/icons-material/WhatshotOutlined'
 import NewReleasesOutlinedIcon from '@mui/icons-material/NewReleasesOutlined'
 import ShuffleOutlinedIcon from '@mui/icons-material/ShuffleOutlined'
@@ -47,13 +46,12 @@ const SECTIONS = [
 
 const QUICK_SORTS = {
   jav: [
-    { value: 'favorite_rating', label: zh('评分', 'Rating'), icon: StarRoundedIcon },
-    { value: 'watched', label: zh('热门', 'Popular'), icon: WhatshotOutlinedIcon },
+    { value: 'watched', label: zh('常看', 'Most watched'), icon: WhatshotOutlinedIcon },
     { value: 'release', label: zh('新作', 'New'), icon: NewReleasesOutlinedIcon },
   ],
   video: [
     { value: 'recent', label: zh('新加入', 'Recent'), icon: NewReleasesOutlinedIcon },
-    { value: 'watched', label: zh('热门', 'Popular'), icon: WhatshotOutlinedIcon },
+    { value: 'watched', label: zh('常看', 'Most watched'), icon: WhatshotOutlinedIcon },
     { value: 'duration', label: zh('时长', 'Duration'), icon: TimerOutlinedIcon },
   ],
 }

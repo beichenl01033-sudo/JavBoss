@@ -153,13 +153,19 @@ test(
       `getComputedStyle(document.querySelector('.jav-idol-sidebar')).display !== 'none'`
     )
 
-    await evaluate(`${button('.ltx-topbar', 'Rating')}.click()`)
-    await waitFor(`window.testStore.getState().javTempSort === 'favorite_rating'`)
+    assert.deepEqual(
+      await evaluate(
+        `[...document.querySelectorAll('.ltx-topbar .ltx-sort-pill .ltx-opt')].map(b => b.textContent.trim())`
+      ),
+      ['Most watched', 'New', 'Random', 'Sort']
+    )
+    await evaluate(`${button('.ltx-topbar', 'Most watched')}.click()`)
+    await waitFor(`window.testStore.getState().javTempSort === 'watched'`)
     assert.equal(
-      await evaluate(`${button('.ltx-topbar', 'Rating')}.getAttribute('aria-pressed')`),
+      await evaluate(`${button('.ltx-topbar', 'Most watched')}.getAttribute('aria-pressed')`),
       'true'
     )
-    await evaluate(`${button('.ltx-topbar', 'Rating')}.click()`)
+    await evaluate(`${button('.ltx-topbar', 'Most watched')}.click()`)
     await waitFor(`window.testStore.getState().javTempSort === ''`)
 
     await evaluate(`document.querySelector('button[aria-label="Stock filter"]').click()`)
