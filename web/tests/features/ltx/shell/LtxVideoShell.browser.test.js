@@ -55,13 +55,17 @@ test(
     await evaluate(`${header}.querySelector('input').focus()`)
     await command('Input.insertText', { text: 'clip' })
     await waitFor(`window.testStore.getState().searchTerm === 'clip'`)
+    // Active filters show inline in the toolbar, as on the LTX site.
+    await waitFor(
+      `[...document.querySelectorAll('.ltx-toolbar .ltx-active-filters .filter-chip')].some(c => c.textContent.includes('clip'))`
+    )
     assert.equal(await evaluate(`window.testStore.getState().viewMode`), 'video')
 
     await evaluate(`${button('.ltx-topbar', 'Duration')}.click()`)
     await waitFor(`window.testStore.getState().videoTempSort === 'duration'`)
     assert.match(
       await evaluate(
-        `document.querySelector('.ltx-toolbar button[aria-label="Change current video sort"]').textContent`
+        `document.querySelector('.ltx-topbar button[aria-label="Change current video sort"]').title`
       ),
       /^Duration/
     )
@@ -69,7 +73,7 @@ test(
     await waitFor(`window.testStore.getState().videoTempSort === ''`)
 
     await evaluate(
-      `document.querySelector('.ltx-toolbar button[aria-label="Change current video sort"]').click()`
+      `document.querySelector('.ltx-topbar button[aria-label="Change current video sort"]').click()`
     )
     await waitFor(`document.querySelector('.pagination-sort-menu')`)
     await evaluate(
@@ -85,7 +89,7 @@ test(
       await evaluate(
         `[...document.querySelectorAll('.ltx-filter-panel h3')].map(h => h.textContent)`
       ),
-      ['Directory', 'Highlights', 'Tags', 'Active filters']
+      ['Directory', 'Highlights', 'Tags']
     )
     await evaluate(`${button('.ltx-filter-panel', 'Filter by tags')}.click()`)
     await waitFor(

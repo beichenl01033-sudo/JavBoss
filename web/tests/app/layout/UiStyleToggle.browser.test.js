@@ -19,7 +19,7 @@ test(
         dark: document.documentElement.classList.contains('dark'),
         pressed: ${toggle}.getAttribute('aria-pressed'),
         stored: localStorage.getItem('javboss.ui-style'),
-        badge: ${display('.jav-card__code-badge')},
+        badge: ${card}.querySelector('.jav-card__code-badge') ? ${display('.jav-card__code-badge')} : 'absent',
         fallback: ${display('.jav-card__cover-fallback')},
         codeInTitle: ${display('.jav-card__code-text')},
       })`)
@@ -29,7 +29,7 @@ test(
       dark: false,
       pressed: 'false',
       stored: null,
-      badge: 'none',
+      badge: 'absent',
       fallback: 'none',
       codeInTitle: 'block',
     })
@@ -72,7 +72,7 @@ test(
       dark: false,
       pressed: 'false',
       stored: 'default',
-      badge: 'none',
+      badge: 'absent',
       fallback: 'none',
       codeInTitle: 'block',
     })

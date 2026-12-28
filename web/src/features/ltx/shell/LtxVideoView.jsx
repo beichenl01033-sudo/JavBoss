@@ -7,35 +7,23 @@ import HighlightToolbar from '@/features/highlights/components/HighlightToolbar'
 import BulkPlaybackMenu from '@/features/playback/components/BulkPlaybackMenu'
 import Pagination from '@/shared/ui/Pagination'
 import WaterfallLoader from '@/shared/ui/WaterfallLoader'
-import {
-  VIDEO_SORT_OPTIONS,
-  findVideoSortOption,
-  reverseVideoSortValue,
-  videoSortLabelParts,
-} from '@/constants/video'
 import { useStore, videoSelectionKey } from '@/store'
 import { configFlag } from '@/utils/config'
 import {
+  ActiveFilters,
   CatalogSegments,
   FilterButton,
   FilterSection,
   LibraryUpdatedAt,
   SelectionControls,
-  SortMenu,
 } from '@/features/ltx/shell/LtxToolbar'
 import { zh } from '@/utils/i18n'
-
-const videoSortParts = (option, value) => videoSortLabelParts(option, value, zh)
-const reverseVideoSort = (option, value) => reverseVideoSortValue(value, option.defaultValue)
 
 /** LTX-style video list. Takes the same props as VideoView plus the shell's toolbar handlers. */
 export default function LtxVideoView({
   list,
-  videoTempSort,
-  videoGlobalSort,
   buildVideoUrl,
   setPage,
-  setVideoTempSort,
   goToLastPage,
   selectedVideoIds,
   toggleSelectVideo,
@@ -76,14 +64,13 @@ export default function LtxVideoView({
     configFlag(state.config?.video_show_directory_bar, true)
   )
   const total = randomMode ? videos.length : totalItems
-  const sort = videoTempSort || videoGlobalSort
   const { filterItems = [], onClearFilters, onOpenTags } = ltxToolbar
 
   return (
     <div className="ltx-video-layout">
       <div className="ltx-toolbar sticky-pagination">
         <CatalogSegments total={total} loading={loading} />
-        <FilterButton filterItems={filterItems} onClearFilters={onClearFilters}>
+        <FilterButton filterItems={filterItems}>
           {(close) => (
             <>
               <FilterSection title={zh('目录', 'Directory')}>
@@ -111,19 +98,8 @@ export default function LtxVideoView({
           )}
         </FilterButton>
         <SelectionControls selection={ltxToolbar.selection} />
+        <ActiveFilters filterItems={filterItems} onClearFilters={onClearFilters} />
         <div className="ltx-toolbar__end">
-          {!randomMode ? (
-            <SortMenu
-              ariaLabel={zh('修改当前视频排序方式', 'Change current video sort')}
-              options={VIDEO_SORT_OPTIONS}
-              value={sort}
-              findOption={findVideoSortOption}
-              labelParts={videoSortParts}
-              reverse={reverseVideoSort}
-              onSelect={setVideoTempSort}
-              onRestore={videoTempSort ? () => setVideoTempSort?.('') : null}
-            />
-          ) : null}
           <BulkPlaybackMenu
             label={zh('批量播放', 'Bulk playback')}
             hasItems={Number(totalItems) > 0}

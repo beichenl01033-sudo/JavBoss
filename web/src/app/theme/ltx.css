@@ -187,12 +187,36 @@
   letter-spacing: 0.03em;
   text-overflow: ellipsis;
   white-space: nowrap;
-  pointer-events: none;
+  cursor: copy;
+  transition: background-color 0.15s;
 }
 
-/* The code badge takes the top-left corner; the rating moves below it. */
+:root[data-ui-style='ltx'] .jav-card__code-badge:hover {
+  background: rgba(0, 0, 0, 0.88);
+}
+
+:root[data-ui-style='ltx'] .jav-card__code-badge--done,
+:root[data-ui-style='ltx'] .jav-card__code-badge--done:hover {
+  background: #4cd498;
+  letter-spacing: 0;
+}
+
+/* The rating sits in the bottom-right corner, where the site shows its score. */
 :root[data-ui-style='ltx'] .jav-card__rating {
-  top: 36px;
+  top: auto;
+  right: 8px;
+  bottom: 8px;
+  left: auto;
+}
+
+/* Hover actions (crop, LTX mark, previews) continue the right-hand tool column. */
+:root[data-ui-style='ltx'] .jav-card__hover-actions {
+  top: 116px;
+  right: 8px;
+  bottom: auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
 }
 
 /* Cover tools stack in the top-right corner as 30px circles. */
@@ -919,4 +943,130 @@
 /* Metadata reads as plain muted text, as on the site. */
 :root[data-ui-style='ltx'] .jav-card__meta svg {
   color: var(--lx-muted);
+}
+
+/* The rail toggle sits in the header's brand cell, as on the site; a collapsed rail is hidden. */
+.ltx-rail-toggle {
+  margin-left: auto;
+}
+
+.ltx-topbar__start .ltx-rail-toggle[aria-pressed='false'] {
+  border-color: var(--lx-line);
+  background: var(--lx-panel);
+}
+
+:root[data-ltx-shell='true'] .ltx-jav-layout:has(> .jav-idol-sidebar[data-collapsed='true']) {
+  --jav-idol-sidebar-width: 0px;
+}
+
+:root[data-ltx-shell='true'] .ltx-jav-layout > .jav-idol-sidebar[data-collapsed='true'] {
+  display: none;
+}
+
+/* Active filters inline in the toolbar */
+.ltx-active-filters {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+:root[data-ui-style='ltx'] .ltx-active-filters .filter-chip {
+  height: 30px;
+  border: 1px solid rgba(255, 92, 122, 0.4);
+  border-radius: 999px;
+  background: var(--lx-accent-soft);
+  color: var(--lx-accent);
+  font-size: var(--lx-text-sm);
+}
+
+:root[data-ui-style='ltx'] .ltx-active-filters .filter-chip__toggle,
+:root[data-ui-style='ltx'] .ltx-active-filters .filter-chip__remove {
+  color: inherit;
+}
+
+.ltx-text-button {
+  height: 30px;
+  border-radius: 999px;
+  padding: 0 10px;
+  color: var(--lx-muted);
+  font-size: var(--lx-text-sm);
+}
+
+.ltx-text-button:hover {
+  background: var(--lx-control);
+  color: var(--lx-text);
+}
+
+/* Pagination: the site's pill-shaped pager with 34px buttons and an accent current page. */
+:root[data-ui-style='ltx'] .ltx-bottom-pagination .pagination-controls {
+  gap: 4px;
+  border: 1px solid var(--lx-line);
+  border-radius: 999px;
+  background: var(--lx-panel);
+  padding: 4px;
+}
+
+:root[data-ui-style='ltx'] .ltx-bottom-pagination .pagination-button {
+  min-width: 34px;
+  height: 34px;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding: 0 10px;
+  color: var(--lx-muted);
+  font-size: var(--lx-text-sm);
+  font-variant-numeric: tabular-nums;
+  box-shadow: none;
+}
+
+:root[data-ui-style='ltx'] .ltx-bottom-pagination .pagination-button:hover {
+  background: var(--lx-control);
+  color: var(--lx-text);
+}
+
+:root[data-ui-style='ltx'] .ltx-bottom-pagination .pagination-button[aria-current='page'] {
+  background: var(--lx-accent);
+  color: #1a0a0e;
+  font-weight: 700;
+}
+
+:root[data-ui-style='ltx'] .ltx-bottom-pagination .pagination-waterfall {
+  margin-bottom: 10px;
+  color: var(--lx-muted);
+  font-size: var(--lx-text-xs);
+}
+
+/* Card metadata reads "date · duration · studio" as plain text, as on the site. */
+:root[data-ui-style='ltx'] .jav-card__meta-items {
+  column-gap: 0;
+}
+
+:root[data-ui-style='ltx'] .jav-card__meta-items > * {
+  gap: 0;
+}
+
+:root[data-ui-style='ltx'] .jav-card__meta-items svg {
+  display: none;
+}
+
+:root[data-ui-style='ltx'] .jav-card__meta-items > * + *::before {
+  content: '·';
+  padding: 0 0.3em;
+}
+
+:root[data-ui-style='ltx'] .jav-card__title-link {
+  display: inline;
+  padding: 0;
+  color: var(--lx-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  transition: color 0.15s;
+}
+
+:root[data-ui-style='ltx'] .jav-card__title-link:hover {
+  color: var(--lx-accent);
 }

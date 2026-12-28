@@ -454,7 +454,7 @@ export default function JavIdolSidebar({ buildJavUrl, ltx = false }) {
       aria-label={zh('女优筛选', 'Idol filter')}
       data-collapsed={collapsed}
     >
-      {!ltx || collapsed ? (
+      {!ltx ? (
         <div className="flex items-center justify-between p-1">
           {!collapsed && (
             <div className="flex min-w-0 items-center">
@@ -476,12 +476,7 @@ export default function JavIdolSidebar({ buildJavUrl, ltx = false }) {
         hidden={collapsed}
         className={collapsed ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}
       >
-        {ltx ? (
-          <div className="ltx-rail-search">
-            {searchField}
-            {collapseButton}
-          </div>
-        ) : null}
+        {ltx ? <div className="ltx-rail-search">{searchField}</div> : null}
         {ltx ? (
           <div className="ltx-rail-rows">
             <button

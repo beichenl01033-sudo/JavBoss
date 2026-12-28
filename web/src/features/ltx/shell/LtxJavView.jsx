@@ -9,20 +9,15 @@ import HighlightToolbar from '@/features/highlights/components/HighlightToolbar'
 import BulkPlaybackMenu from '@/features/playback/components/BulkPlaybackMenu'
 import Pagination from '@/shared/ui/Pagination'
 import WaterfallLoader from '@/shared/ui/WaterfallLoader'
-import { JAV_SORT_OPTIONS, findSortOption, reverseSortValue, sortLabelParts } from '@/constants/jav'
 import {
+  ActiveFilters,
   CatalogSegments,
   FilterButton,
   FilterSection,
   LibraryUpdatedAt,
   SelectionControls,
-  SortMenu,
 } from '@/features/ltx/shell/LtxToolbar'
 import { zh } from '@/utils/i18n'
-
-const findJavSort = (value) => findSortOption(JAV_SORT_OPTIONS, value)
-const javSortParts = (option, value) => sortLabelParts(option, value, zh)
-const reverseJavSort = (option, value) => reverseSortValue([option], value, option.defaultValue)
 
 /** LTX-style JAV list: catalogue segments, a filter panel, idol rail and card grid. */
 export default function LtxJavView({
@@ -31,9 +26,6 @@ export default function LtxJavView({
   cardActions,
   buildJavUrl,
   buildJavListUrl,
-  javResolvedSort,
-  javSortSource,
-  setJavTempSort,
   bulkPlaybackEnabled,
   javGridColumns,
   javTitleMaxRows,
@@ -76,11 +68,7 @@ export default function LtxJavView({
       <div className="jav-list-content ltx-jav-content min-w-0">
         <div className="ltx-toolbar sticky-pagination">
           <CatalogSegments total={total} loading={loading} />
-          <FilterButton
-            filterItems={filterItems}
-            hasActiveControlFilter={hasActiveControlFilter}
-            onClearFilters={onClearFilters}
-          >
+          <FilterButton filterItems={filterItems}>
             {(close) => (
               <>
                 <FilterSection title={zh('目录', 'Directory')}>
@@ -117,19 +105,12 @@ export default function LtxJavView({
             )}
           </FilterButton>
           <SelectionControls selection={ltxToolbar.selection} />
+          <ActiveFilters
+            filterItems={filterItems}
+            hasActiveControlFilter={hasActiveControlFilter}
+            onClearFilters={onClearFilters}
+          />
           <div className="ltx-toolbar__end">
-            {!randomMode ? (
-              <SortMenu
-                ariaLabel={zh('修改当前 JAV 排序方式', 'Change current JAV sort')}
-                options={JAV_SORT_OPTIONS}
-                value={javResolvedSort}
-                findOption={findJavSort}
-                labelParts={javSortParts}
-                reverse={reverseJavSort}
-                onSelect={setJavTempSort}
-                onRestore={javSortSource === 'temporary' ? () => setJavTempSort?.('') : null}
-              />
-            ) : null}
             <BulkPlaybackMenu
               label={zh('批量播放', 'Bulk playback')}
               hasItems={Number(total) > 0}

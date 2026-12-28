@@ -1,5 +1,5 @@
 import UncensoredBadge from '@/features/jav/components/UncensoredBadge'
-import { memo, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import Tooltip from '@/shared/ui/Tooltip'
 import CropRoundedIcon from '@mui/icons-material/CropRounded'
 import JavCoverCropModal from '@/features/jav/components/JavCoverCropModal'
@@ -32,6 +32,8 @@ import { JavItemEditors } from '@/features/jav/components/JavItemEditors'
 import WatchTimeIcons from '@/features/playback/components/WatchTimeIcons'
 import HighlightBadge from '@/features/highlights/components/HighlightBadge'
 import LtxBadges from '@/features/ltx/components/LtxBadges'
+import { useAppTheme } from '@/app/theme/AppThemeProvider'
+import { writeClipboardText } from '@/utils/clipboard'
 
 // Split at the last hyphen so the LTX style can stack the prefix above the number.
 function PlaceholderCode({ code }) {
@@ -47,6 +49,30 @@ function PlaceholderCode({ code }) {
   )
 }
 
+// Shown only by the LTX style, which moves the code onto the cover; a click copies it.
+function CodeBadge({ code }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return undefined
+    const timer = window.setTimeout(() => setCopied(false), 1200)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+  return (
+    <button
+      type="button"
+      className={`jav-card__code-badge card-modal-trigger ${copied ? 'jav-card__code-badge--done' : ''}`}
+      title={zh('复制番号', 'Copy code')}
+      aria-label={zh(`复制番号 ${code}`, `Copy code ${code}`)}
+      onClick={async (event) => {
+        event.stopPropagation()
+        setCopied(await writeClipboardText(code))
+      }}
+    >
+      {copied ? zh('已复制', 'Copied') : code}
+    </button>
+  )
+}
+
 function JavCard(props) {
   const {
     portrait = false,
@@ -57,6 +83,7 @@ function JavCard(props) {
     showScreenshots = false,
   } = props
   const [coverCropEditorOpen, setCoverCropEditorOpen] = useState(false)
+  const ltx = useAppTheme().uiStyle === 'ltx'
   const coverButtonSizeClassName = portrait ? 'h-7 w-7' : 'h-8 w-8'
   const coverSmallButtonSizeClassName = portrait ? 'h-6 w-6' : 'h-7 w-7'
   const favoriteRatingIconSize = portrait ? 18 : 21
@@ -233,12 +260,7 @@ function JavCard(props) {
               <PlaceholderCode code={item?.code} />
             </div>
           )}
-          {/* Shown only by the LTX style, which moves the code onto the cover. */}
-          {codeText ? (
-            <span className="jav-card__code-badge" aria-hidden="true">
-              {codeText}
-            </span>
-          ) : null}
+          {ltx && codeText ? <CodeBadge code={codeText} /> : null}
           <button
             type="button"
             className="jav-card-cover-action card-modal-trigger absolute inset-0 z-[1] cursor-pointer"
@@ -467,7 +489,7 @@ function JavCard(props) {
           </button>
           {showCropAction || canToggleLtx || showPreviewAction || showScreenshotsAction ? (
             <div
-              className={`jav-card-cover-action card-hover-focus-visible absolute bottom-2 right-2 z-10 flex items-center opacity-0 transition-opacity group-hover:opacity-100 ${portrait ? 'gap-1' : 'gap-2'}`}
+              className={`jav-card__hover-actions jav-card-cover-action card-hover-focus-visible absolute bottom-2 right-2 z-10 flex items-center opacity-0 transition-opacity group-hover:opacity-100 ${portrait ? 'gap-1' : 'gap-2'}`}
             >
               {showCropAction ? (
                 <button
@@ -582,15 +604,26 @@ function JavCard(props) {
                 </span>{' '}
               </>
             ) : null}
-            <span className="jav-card__main-title font-medium text-gray-800 dark:text-ui-text">
-              {mainTitle}
-            </span>
+            {ltx ? (
+              // The LTX title opens the details, as the site's title link does.
+              <button
+                type="button"
+                className="jav-card__main-title jav-card__title-link card-modal-trigger"
+                onClick={(event) => handleCoverClick(event, handleOpenDetail)}
+              >
+                {mainTitle}
+              </button>
+            ) : (
+              <span className="jav-card__main-title font-medium text-gray-800 dark:text-ui-text">
+                {mainTitle}
+              </span>
+            )}
           </div>
           <div
             className={`jav-card__meta flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? 'jav-card-portrait-timing -my-0.5' : 'gap-2'}`}
           >
             <div
-              className={`flex min-w-0 flex-1 items-center ${portrait ? 'flex-wrap gap-x-1.5' : 'gap-x-3 overflow-hidden'}`}
+              className={`jav-card__meta-items flex min-w-0 flex-1 items-center ${portrait ? 'flex-wrap gap-x-1.5' : 'gap-x-3 overflow-hidden'}`}
             >
               <span
                 className={`inline-flex shrink-0 items-center ${portrait ? 'gap-px' : 'gap-1'}`}

@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { Divider, Menu, MenuItem, Popover } from '@mui/material'
 import SwapVertIcon from '@mui/icons-material/SwapVert'
+import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded'
+import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
 import LibraryAddCheckOutlinedIcon from '@mui/icons-material/LibraryAddCheckOutlined'
 import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded'
@@ -70,13 +72,33 @@ export function LibraryUpdatedAt() {
   )
 }
 
+/** Active filter chips shown inline in the toolbar, pinned ones first, as on the LTX site. */
+export function ActiveFilters({ filterItems = [], hasActiveControlFilter, onClearFilters }) {
+  if (!filterItems.length && !hasActiveControlFilter) return null
+  const ordered = [
+    ...filterItems.filter((item) => item.pinned),
+    ...filterItems.filter((item) => !item.pinned),
+  ]
+  return (
+    <div className="ltx-active-filters" aria-label={zh('当前筛选条件', 'Active filters')}>
+      {ordered.map((item) => (
+        <FilterChip
+          key={item.key}
+          label={item.label}
+          onRemove={item.onRemove}
+          pinned={item.pinned}
+          onTogglePin={item.onTogglePin}
+        />
+      ))}
+      <button type="button" className="ltx-text-button" onClick={onClearFilters}>
+        {zh('清空', 'Clear')}
+      </button>
+    </div>
+  )
+}
+
 /** The 筛选 pill and its popover; children are the panel sections. */
-export function FilterButton({
-  filterItems = [],
-  hasActiveControlFilter,
-  onClearFilters,
-  children,
-}) {
+export function FilterButton({ filterItems = [], children }) {
   const [anchor, setAnchor] = useState(null)
   const count = filterItems.length
   const close = () => setAnchor(null)
@@ -104,22 +126,6 @@ export function FilterButton({
       >
         <div className="ltx-filter-panel" role="group" aria-label={zh('筛选条件', 'Filters')}>
           {typeof children === 'function' ? children(close) : children}
-          {count > 0 || hasActiveControlFilter ? (
-            <FilterSection title={zh('当前条件', 'Active filters')}>
-              {filterItems.map((item) => (
-                <FilterChip
-                  key={item.key}
-                  label={item.label}
-                  onRemove={item.onRemove}
-                  pinned={item.pinned}
-                  onTogglePin={item.onTogglePin}
-                />
-              ))}
-              <button type="button" className="ltx-pill" onClick={onClearFilters}>
-                {zh('清空', 'Clear')}
-              </button>
-            </FilterSection>
-          ) : null}
         </div>
       </Popover>
     </>
@@ -230,30 +236,34 @@ export function SortMenu({
 }) {
   const [anchor, setAnchor] = useState(null)
   const current = findOption(value) || options[0]
+  const currentParts = labelParts(current, value)
   const choose = (next) => {
     setAnchor(null)
     onSelect?.(next)
   }
+  // Sits in the header's quick-sort group as "排序 ▾"; the title names the current order.
   return (
     <>
       <button
         type="button"
-        className="ltx-pill"
+        className="ltx-opt"
         aria-haspopup="dialog"
         aria-expanded={Boolean(anchor)}
         aria-label={ariaLabel}
+        title={`${currentParts.label}${currentParts.separator}${currentParts.direction}`}
         onClick={(event) => setAnchor(event.currentTarget)}
       >
-        <SwapVertIcon sx={{ fontSize: 15 }} />
-        <SortText parts={labelParts(current, value)} />
+        <FilterListRoundedIcon sx={{ fontSize: 14 }} />
+        {zh('排序', 'Sort')}
+        <ExpandMoreRoundedIcon sx={{ fontSize: 14 }} />
       </button>
       <Popover
         open={Boolean(anchor)}
         anchorEl={anchor}
         onClose={() => setAnchor(null)}
         disableScrollLock
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'left' }}
       >
         <div className="pagination-sort-menu">
           {onRestore ? (

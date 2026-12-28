@@ -15,10 +15,25 @@ import DisplaySettingsOutlinedIcon from '@mui/icons-material/DisplaySettingsOutl
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined'
+import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined'
 import { useStore } from '@/store'
 import { useAppTheme } from '@/app/theme/AppThemeProvider'
 import { FavoriteGroupMenu } from '@/app/layout/TopBar'
-import { resolveJavSort } from '@/constants/jav'
+import {
+  JAV_SORT_OPTIONS,
+  findSortOption,
+  resolveJavSort,
+  reverseSortValue,
+  sortLabelParts,
+} from '@/constants/jav'
+import {
+  VIDEO_SORT_OPTIONS,
+  findVideoSortOption,
+  reverseVideoSortValue,
+  videoSortLabelParts,
+} from '@/constants/video'
+import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
+import { SortMenu } from '@/features/ltx/shell/LtxToolbar'
 import { normalizeLtxLocal } from '@/features/ltx/filters'
 import { zh } from '@/utils/i18n'
 
@@ -48,6 +63,24 @@ const STOCK_OPTIONS = [
   ['with', zh('已入库', 'In stock')],
   ['without', zh('未入库', 'Not in stock')],
 ]
+
+// The JAV and video sort helpers have different signatures; adapt both to SortMenu.
+const SORT_MENUS = {
+  jav: {
+    ariaLabel: zh('修改当前 JAV 排序方式', 'Change current JAV sort'),
+    options: JAV_SORT_OPTIONS,
+    findOption: (value) => findSortOption(JAV_SORT_OPTIONS, value),
+    labelParts: (option, value) => sortLabelParts(option, value, zh),
+    reverse: (option, value) => reverseSortValue([option], value, option.defaultValue),
+  },
+  video: {
+    ariaLabel: zh('修改当前视频排序方式', 'Change current video sort'),
+    options: VIDEO_SORT_OPTIONS,
+    findOption: findVideoSortOption,
+    labelParts: (option, value) => videoSortLabelParts(option, value, zh),
+    reverse: (option, value) => reverseVideoSortValue(value, option.defaultValue),
+  },
+}
 
 function isEditableTarget(target) {
   return (
@@ -87,13 +120,20 @@ export default function LtxTopBar({
   const { setUiStyle } = useAppTheme()
   const isVideo = mode === 'video'
   // A video quick sort is active only as a temporary sort, so clicking it again restores the default.
-  const { sort, setTempSort, ltxLocal } = useStore(
-    useShallow((state) => ({
-      sort: isVideo ? state.videoTempSort : resolveJavSort(state).sort,
-      setTempSort: isVideo ? state.setVideoTempSort : state.setJavTempSort,
-      ltxLocal: normalizeLtxLocal(state.ltxLocal),
-    }))
+  const { sort, effectiveSort, temporarySort, setTempSort, ltxLocal } = useStore(
+    useShallow((state) => {
+      const jav = resolveJavSort(state)
+      return {
+        sort: isVideo ? state.videoTempSort : jav.sort,
+        effectiveSort: isVideo ? state.videoTempSort || state.sortOrder : jav.sort,
+        temporarySort: isVideo ? Boolean(state.videoTempSort) : jav.source === 'temporary',
+        setTempSort: isVideo ? state.setVideoTempSort : state.setJavTempSort,
+        ltxLocal: normalizeLtxLocal(state.ltxLocal),
+      }
+    })
   )
+  const [railCollapsed, toggleRail] = useIdolSidebarPreference()
+  const hasRail = !isVideo
   const searchLabel = isVideo
     ? zh('搜索文件名', 'Search filename')
     : zh('搜索番号 / 标题 / 女优', 'Search code / title / idol')
@@ -147,7 +187,7 @@ export default function LtxTopBar({
     <header
       ref={headerRef}
       className="ltx-topbar"
-      data-rail={!isVideo}
+      data-rail={hasRail && !railCollapsed}
       aria-label={zh('顶部导航', 'Top navigation')}
     >
       <div className="ltx-topbar__start">
@@ -170,6 +210,26 @@ export default function LtxTopBar({
           <span className="ltx-brand__chip">JavBoss</span>
           <span className="ltx-brand__text">{zh('资源库', 'Library')}</span>
         </button>
+        {hasRail ? (
+          <button
+            type="button"
+            className="ltx-icon-button ltx-rail-toggle"
+            aria-label={
+              railCollapsed
+                ? zh('展开女优侧边栏', 'Expand idol sidebar')
+                : zh('收起女优侧边栏', 'Collapse idol sidebar')
+            }
+            aria-pressed={!railCollapsed}
+            title={
+              railCollapsed
+                ? zh('展开女优侧边栏', 'Expand idol sidebar')
+                : zh('收起女优侧边栏', 'Collapse idol sidebar')
+            }
+            onClick={toggleRail}
+          >
+            <ViewSidebarOutlinedIcon fontSize="small" sx={{ transform: 'scaleX(-1)' }} />
+          </button>
+        ) : null}
       </div>
       <Menu
         open={Boolean(navAnchor)}
@@ -256,6 +316,12 @@ export default function LtxTopBar({
               {zh('随机', 'Random')}
             </button>
           ) : null}
+          <SortMenu
+            {...SORT_MENUS[mode]}
+            value={effectiveSort}
+            onSelect={setTempSort}
+            onRestore={temporarySort ? () => setTempSort?.('') : null}
+          />
         </div>
         <button
           type="button"

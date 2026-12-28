@@ -21,6 +21,7 @@ import {
 } from '@/features/downloads/api'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
+import { writeClipboardText } from '@/utils/clipboard'
 import { useStore } from '@/store'
 
 const statusLabels = {
@@ -119,24 +120,8 @@ function downloadLocation(job) {
 
 async function copyText(value) {
   if (!value) throw new Error(zh('磁力链接不可用', 'Magnet link is unavailable'))
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(value)
-      return
-    } catch {
-      // Fall back for browsers that expose the API but deny it outside a secure context.
-    }
-  }
-  const input = document.createElement('textarea')
-  input.value = value
-  input.setAttribute('readonly', '')
-  input.style.position = 'fixed'
-  input.style.opacity = '0'
-  document.body.appendChild(input)
-  input.select()
-  const copied = document.execCommand('copy')
-  input.remove()
-  if (!copied) throw new Error(zh('复制磁力链接失败', 'Failed to copy magnet link'))
+  if (!(await writeClipboardText(value)))
+    throw new Error(zh('复制磁力链接失败', 'Failed to copy magnet link'))
 }
 
 export default function DownloadsView({ onToast }) {

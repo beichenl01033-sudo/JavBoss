@@ -61,6 +61,35 @@ test(
       ['8px', '44px', '80px']
     )
 
+    // The code badge copies the code; the title opens the details.
+    // A real click carries the user activation the clipboard requires.
+    const badge = JSON.parse(
+      await evaluate(
+        `JSON.stringify(document.querySelector('.jav-card__code-badge').getBoundingClientRect())`
+      )
+    )
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await command('Input.dispatchMouseEvent', {
+        type,
+        x: badge.x + badge.width / 2,
+        y: badge.y + badge.height / 2,
+        button: 'left',
+        clickCount: 1,
+      })
+    }
+    await waitFor(`document.querySelector('.jav-card__code-badge').textContent === 'Copied'`)
+    await waitFor(`document.querySelector('.jav-card__code-badge').textContent === 'ABC-001'`)
+    assert.equal(await evaluate(`Boolean(document.querySelector('[role="dialog"]'))`), false)
+    await evaluate(`document.querySelector('.jav-card__title-link').click()`)
+    await waitFor(`document.querySelector('[role="dialog"]')`)
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+    await waitFor(`!document.querySelector('[role="dialog"]')`)
+
     // Idol rail: "All" and favourites rows; the toolbar shows the last library update.
     assert.deepEqual(
       await evaluate(
@@ -88,6 +117,30 @@ test(
     await waitFor(`document.activeElement === ${header}.querySelector('input')`)
     await command('Input.insertText', { text: 'ABC' })
     await waitFor(`new URLSearchParams(location.search).get('search') === 'ABC'`)
+    await waitFor(
+      `[...document.querySelectorAll('.ltx-toolbar .ltx-active-filters .filter-chip')].some(c => c.textContent.includes('ABC'))`
+    )
+
+    // The sort menu sits in the header's quick-sort group.
+    await evaluate(
+      `document.querySelector('.ltx-topbar .ltx-sort-pill button[aria-label="Change current JAV sort"]').click()`
+    )
+    await waitFor(`document.querySelector('.pagination-sort-menu')`)
+    await evaluate(
+      `[...document.querySelectorAll('.pagination-sort-option')].find(b => b.textContent.startsWith('Release')).click()`
+    )
+    await waitFor(`window.testStore.getState().javTempSort.startsWith('release')`)
+    await evaluate(`window.testStore.getState().setJavTempSort('')`)
+
+    // The header's rail toggle hides and restores the idol rail.
+    await evaluate(`document.querySelector('.ltx-rail-toggle').click()`)
+    await waitFor(
+      `getComputedStyle(document.querySelector('.jav-idol-sidebar')).display === 'none' && document.querySelector('.ltx-topbar').dataset.rail === 'false'`
+    )
+    await evaluate(`document.querySelector('.ltx-rail-toggle').click()`)
+    await waitFor(
+      `getComputedStyle(document.querySelector('.jav-idol-sidebar')).display !== 'none'`
+    )
 
     await evaluate(`${button('.ltx-topbar', 'Rating')}.click()`)
     await waitFor(`window.testStore.getState().javTempSort === 'favorite_rating'`)
@@ -115,7 +168,7 @@ test(
       await evaluate(
         `[...document.querySelectorAll('.ltx-filter-panel h3')].map(h => h.textContent)`
       ),
-      ['Directory', 'Highlights', 'Rating and tags', 'Active filters']
+      ['Directory', 'Highlights', 'Rating and tags']
     )
     assert.equal(
       await evaluate(
