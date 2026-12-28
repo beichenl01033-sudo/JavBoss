@@ -600,6 +600,12 @@ func playVideoPlaylist(c *gin.Context) {
 	}
 	items := make([]mpv.PlaylistItem, 0, len(req.Items))
 	playlistStartIndex := req.StartIndex
+	viewMode := "single"
+	if req.Layout == "grid" {
+		viewMode = "grid"
+	}
+	// Highlight playback adds one play per video per queue, not one per mark.
+	countedVideos := map[int64]*sync.Once{}
 	skipped := 0
 	// Files deleted outside JavBoss keep their records until the next scan. They
 	// must not block the rest of a queue started from another video.
@@ -690,17 +696,27 @@ func playVideoPlaylist(c *gin.Context) {
 			}
 		}
 		videoID := requested.VideoID
+		countPlay := func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := dbpkg.Default().IncrementVideoPlayCount(ctx, videoID); err != nil {
+				logging.Error("increment playlist video play count error: %v", err)
+			}
+		}
+		onStarted := countPlay
+		if req.HighlightMode {
+			once := countedVideos[videoID]
+			if once == nil {
+				once = &sync.Once{}
+				countedVideos[videoID] = once
+			}
+			onStarted = func() { once.Do(countPlay) }
+		}
 		baseItem := mpv.PlaylistItem{
-			Path:  fullPath,
-			Title: location.Filename,
-			Cover: playlistCoverResolver(dbpkg.Default(), dataDir, coverDir, videoID, location.ID),
-			OnStarted: func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				defer cancel()
-				if err := dbpkg.Default().IncrementVideoPlayCount(ctx, videoID); err != nil {
-					logging.Error("increment playlist video play count error: %v", err)
-				}
-			},
+			Path:      fullPath,
+			Title:     location.Filename,
+			Cover:     playlistCoverResolver(dbpkg.Default(), dataDir, coverDir, videoID, location.ID),
+			OnStarted: onStarted,
 			Options: mpv.PlayOptions{
 				NewWatchReporter:        localPlaybackReporter(videoID, location.ID, "", ""),
 				DataDir:                 dataDir,
@@ -731,6 +747,14 @@ func playVideoPlaylist(c *gin.Context) {
 			item.Title = fmt.Sprintf("%s - %s · %s", location.Filename, label, formatHighlightTimestamp(point.Time))
 			item.Options.StartTimeSec = max(0, point.Time-req.LeadSeconds)
 			item.Highlight = &mpv.PlaylistHighlight{VideoID: videoID, VideoTitle: location.Filename, Time: point.Time, Label: label, Number: pointIndex + 1}
+			highlightTime := point.Time
+			item.OnViewed = func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				if err := dbpkg.Default().RecordHighlightView(ctx, videoID, highlightTime, viewMode, time.Now()); err != nil {
+					logging.Error("record highlight view error: %v", err)
+				}
+			}
 			items = append(items, item)
 		}
 	}

@@ -29,6 +29,9 @@ type playlistEvents struct {
 	mu                      sync.Mutex
 	callbacks               map[int64]func()
 	current                 func()
+	viewCallbacks           map[int64]func()
+	currentView             func()
+	viewed                  bool
 	loaded                  bool
 	counted                 bool
 	watch                   watchClock
@@ -106,7 +109,11 @@ func newPlaylistEvents(endpoint string) (*playlistEvents, error) {
 				if events.reporter != nil {
 					events.reporter.Observe(events.watch.total.Milliseconds())
 				}
+				view := events.viewCallbackLocked()
 				events.mu.Unlock()
+				if view != nil {
+					go runPlaylistCallback(view)
+				}
 			}
 		}
 	}()
@@ -146,19 +153,41 @@ func newPlaylistEvents(endpoint string) (*playlistEvents, error) {
 			if json.Unmarshal(line, &event) == nil {
 				if callback := events.handle(event); callback != nil {
 					// Database/network updates must not block MPV's event stream.
-					go func() {
-						defer func() {
-							if value := recover(); value != nil {
-								logging.Error("playlist playback callback panicked: %v", value)
-							}
-						}()
-						callback()
-					}()
+					go runPlaylistCallback(callback)
 				}
 			}
 		}
 	}()
 	return events, nil
+}
+
+// highlightViewThreshold is how long an entry must play, unpaused, to count as
+// a view; skipping on before then does not count.
+const highlightViewThreshold = 5 * time.Second
+
+func runPlaylistCallback(callback func()) {
+	defer func() {
+		if value := recover(); value != nil {
+			logging.Error("playlist playback callback panicked: %v", value)
+		}
+	}()
+	callback()
+}
+
+func (e *playlistEvents) setViewCallbacks(callbacks map[int64]func()) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.viewCallbacks = callbacks
+}
+
+// viewCallbackLocked returns the current entry's view callback once it has
+// played for highlightViewThreshold, and nil before then or after it fired.
+func (e *playlistEvents) viewCallbackLocked() func() {
+	if e.currentView == nil || e.viewed || e.watch.total < highlightViewThreshold {
+		return nil
+	}
+	e.viewed = true
+	return e.currentView
 }
 
 func (e *playlistEvents) close() {
@@ -226,6 +255,7 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 	defer e.mu.Unlock()
 	e.watch.advance(now)
 	wasActive := e.watch.active()
+	var view func()
 	switch event.Event {
 	case "client-message":
 		if len(event.Args) > 0 && event.Args[0] == "javboss-subtitle-selection" {
@@ -251,6 +281,7 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 			e.reporter = factory()
 		}
 		e.current = e.callbacks[event.EntryID]
+		e.currentView, e.viewed = e.viewCallbacks[event.EntryID], false
 		e.loaded, e.counted = false, false
 	case "file-loaded":
 		e.loaded = true
@@ -278,6 +309,9 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 			e.subtitleCancel()
 			e.subtitleCancel = nil
 		}
+		// The once-a-second check may not have run since the threshold passed.
+		view = e.viewCallbackLocked()
+		e.currentView = nil
 		e.checkpoint(true)
 		e.watch.ready = false
 		e.current = nil
@@ -320,7 +354,7 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 	if wasActive && !e.watch.active() {
 		e.checkpoint(false)
 	}
-	return nil
+	return view
 }
 
 func (e *playlistEvents) setSubtitles(resolvers map[int64]SubtitleResolver, savers map[int64]SubtitleOffsetSaver, enabledSavers map[int64]SubtitleSelectionSaver) {

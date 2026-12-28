@@ -8,10 +8,16 @@ import AppModal from '@/shared/ui/AppModal'
 import WaterfallLoader from '@/shared/ui/WaterfallLoader'
 import HighlightModal from '@/features/highlights/components/HighlightModal'
 import HighlightThumbnail from '@/features/highlights/components/HighlightThumbnail'
+import HighlightViewRanking from '@/features/highlights/components/HighlightViewRanking'
 import { playHighlights } from '@/features/highlights/api'
 import { fetchVideos } from '@/features/video/api'
 import { fetchJavs } from '@/features/jav/api'
-import { collectHighlightVideos, formatHighlightTime } from '@/features/highlights/model'
+import {
+  collectHighlightVideos,
+  formatHighlightTime,
+  formatHighlightViews,
+  highlightViewsByTime,
+} from '@/features/highlights/model'
 import { highlightQueueStart } from '@/features/highlights/library'
 import useHighlightLibrary from '@/query/useHighlightLibrary'
 import { createHighlightThumbnailQueue } from '@/features/highlights/thumbnailQueue'
@@ -28,6 +34,7 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
   const [seconds, setSeconds] = useState(30)
   const [lead, setLead] = useState(0)
   const [managing, setManaging] = useState(null)
+  const [view, setView] = useState('videos')
   const scrollRoot = useRef(null)
   const action = useRef(null)
   const queue = useMemo(() => createHighlightThumbnailQueue(), [])
@@ -127,6 +134,22 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
         </button>
       </header>
       <div className="highlight-library__scope">
+        <div
+          role="group"
+          aria-label={zh('浏览方式', 'Browse by')}
+          className="highlight-library__views"
+        >
+          <button type="button" aria-pressed={view === 'videos'} onClick={() => setView('videos')}>
+            {zh('按视频', 'By video')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === 'ranking'}
+            onClick={() => setView('ranking')}
+          >
+            {zh('观看排行', 'Most viewed')}
+          </button>
+        </div>
         <span className="highlight-library__scope-badge">
           {zh('当前筛选范围', 'Current filter scope')}
         </span>
@@ -224,7 +247,15 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
             )}
           </p>
         )}
-        {loading ? (
+        {view === 'ranking' ? (
+          <HighlightViewRanking
+            enabled={enabled}
+            busy={busy}
+            onPlay={(video, time) => play(video, time)}
+            queue={queue}
+            scrollRoot={scrollRoot}
+          />
+        ) : loading ? (
           <div role="status" className="highlight-library__empty">
             {zh('正在整理亮点…', 'Loading highlights…')}
           </div>
@@ -322,9 +353,17 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
                         </span>
                       </div>
                       <div className="highlight-moment__caption">
-                        <h4 title={item.label}>
-                          {item.label || zh(`亮点 ${index + 1}`, `Highlight ${index + 1}`)}
-                        </h4>
+                        <div className="min-w-0">
+                          <h4 title={item.label}>
+                            {item.label || zh(`亮点 ${index + 1}`, `Highlight ${index + 1}`)}
+                          </h4>
+                          <p className="highlight-moment__views">
+                            {formatHighlightViews(
+                              highlightViewsByTime(group.doc).get(Number(item.time)),
+                              zh
+                            )}
+                          </p>
+                        </div>
                         <button
                           type="button"
                           disabled={!enabled || busy}
@@ -341,7 +380,7 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
             </section>
           ))
         )}
-        {!loading && error && data.groups.length > 0 && (
+        {view === 'videos' && !loading && error && data.groups.length > 0 && (
           <div role="alert" className="highlight-library__notice">
             {error}{' '}
             <button
@@ -354,7 +393,7 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
             </button>
           </div>
         )}
-        {!loading && moreError && (
+        {view === 'videos' && !loading && moreError && (
           <div role="alert" className="highlight-library__load-error">
             <p>
               {zh(
@@ -369,7 +408,9 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
           </div>
         )}
         <WaterfallLoader
-          enabled={!loading && !refreshing && !error && !moreError && data.total > 0}
+          enabled={
+            view === 'videos' && !loading && !refreshing && !error && !moreError && data.total > 0
+          }
           hasMore={data.hasMore}
           loading={loadingMore}
           onLoadMore={loadMore}

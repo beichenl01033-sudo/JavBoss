@@ -41,22 +41,24 @@ func listHighlightCounts(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"counts": counts})
 }
 
-func videoHighlightPath(c *gin.Context) (string, bool) {
+func videoHighlightPath(c *gin.Context) (int64, string, bool) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 || highlightDataDir() == "" {
 		respondLocalizedError(c, http.StatusBadRequest, "视频 ID 无效", "Invalid video ID")
-		return "", false
+		return 0, "", false
 	}
 	video, err := dbpkg.Default().GetVideo(c.Request.Context(), id)
 	if err != nil || video == nil {
 		respondLocalizedError(c, http.StatusNotFound, "视频不存在", "Video does not exist")
-		return "", false
+		return 0, "", false
 	}
-	return highlights.Path(highlightDataDir(), id), true
+	return id, highlights.Path(highlightDataDir(), id), true
 }
 
+// GET /videos/:id/highlights returns the marks plus "views": count and last
+// view time for each mark that has been watched.
 func getVideoHighlights(c *gin.Context) {
-	path, ok := videoHighlightPath(c)
+	id, path, ok := videoHighlightPath(c)
 	if !ok {
 		return
 	}
@@ -65,14 +67,18 @@ func getVideoHighlights(c *gin.Context) {
 		respondLocalizedError(c, http.StatusInternalServerError, "读取亮点失败", "Failed to read highlights")
 		return
 	}
+	body, ok := highlightDocumentWithViews(c, id, doc)
+	if !ok {
+		return
+	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, doc)
+	c.JSON(http.StatusOK, body)
 }
 
 // PATCH /videos/:id/highlights edits/deletes one time point. A null label deletes
 // the mark, never the video; revision detects stale Web edits.
 func editVideoHighlight(c *gin.Context) {
-	path, ok := videoHighlightPath(c)
+	id, path, ok := videoHighlightPath(c)
 	if !ok {
 		return
 	}
@@ -97,5 +103,9 @@ func editVideoHighlight(c *gin.Context) {
 	if !syncHighlightIndex(c, true) {
 		return
 	}
-	c.JSON(http.StatusOK, doc)
+	body, ok := highlightDocumentWithViews(c, id, doc)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, body)
 }

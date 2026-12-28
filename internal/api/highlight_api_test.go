@@ -64,6 +64,7 @@ func TestHighlightAPIAndQueuePreserveTimeZeroAndSidecars(t *testing.T) {
 	router.GET("/videos/:id/highlights", getVideoHighlights)
 	router.PATCH("/videos/:id/highlights", editVideoHighlight)
 	router.POST("/videos/playlist", playVideoPlaylist)
+	router.GET("/highlights/views", listHighlightViews)
 	request := func(method, url string, body any, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		raw, _ := json.Marshal(body)
@@ -167,6 +168,77 @@ func TestHighlightAPIAndQueuePreserveTimeZeroAndSidecars(t *testing.T) {
 	if err := json.Unmarshal(result.Body.Bytes(), &counts); err != nil || counts.Count != 3 || counts.VideoCount != 2 {
 		t.Fatalf("queue counts: %+v %v", counts, err)
 	}
+
+	// A highlight queue counts one play per video, not one per mark.
+	playCount := func(id int64) int64 {
+		var row models.Video
+		if err := database.First(&row, id).Error; err != nil {
+			t.Fatal(err)
+		}
+		return row.PlayCount
+	}
+	movieBefore, otherBefore := playCount(video.ID), playCount(other.ID)
+	for _, item := range played {
+		item.OnStarted()
+	}
+	if playCount(video.ID) != movieBefore+1 || playCount(other.ID) != otherBefore+1 {
+		t.Fatalf("highlight queue play counts: movie %d->%d other %d->%d", movieBefore, playCount(video.ID), otherBefore, playCount(other.ID))
+	}
+
+	// Views are recorded per mark with the playback mode.
+	played[0].OnViewed()
+	played[0].OnViewed()
+	gridItems[1].OnViewed()
+	var modes []string
+	if err := database.Model(&models.HighlightView{}).Order("id").Pluck("mode", &modes).Error; err != nil || strings.Join(modes, ",") != "single,single,grid" {
+		t.Fatalf("view modes = %v, %v", modes, err)
+	}
+	var withViews struct {
+		Items []highlights.Item
+		Views []dbpkg.HighlightViewStat
+	}
+	if err := json.Unmarshal(request("GET", url, nil, 200).Body.Bytes(), &withViews); err != nil || len(withViews.Items) != 2 ||
+		len(withViews.Views) != 2 || withViews.Views[0].HighlightTime != 0 || withViews.Views[0].Count != 2 || withViews.Views[1].Count != 1 {
+		t.Fatalf("highlights with views: %+v %v", withViews, err)
+	}
+	type rankingRow struct {
+		Video struct {
+			ID         int64  `json:"id"`
+			LocationID int64  `json:"location_id"`
+			Filename   string `json:"filename"`
+		} `json:"video"`
+		Time  float64 `json:"time"`
+		Label string  `json:"label"`
+		Count int64   `json:"count"`
+	}
+	ranking := func(order string) (summary map[string]int, rows []rankingRow, total int) {
+		t.Helper()
+		var body struct {
+			Summary map[string]int `json:"summary"`
+			Items   []rankingRow   `json:"items"`
+			Total   int            `json:"total"`
+		}
+		if err := json.Unmarshal(request("GET", "/highlights/views?order="+order, nil, 200).Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.Summary, body.Items, body.Total
+	}
+	// The other video's sidecar was written directly; index it like an MPV save would.
+	if err := dbpkg.Default().SyncVideoHighlights(context.Background(), root, true); err != nil {
+		t.Fatal(err)
+	}
+	summary, most, total := ranking("most")
+	if summary["total_views"] != 3 || summary["viewed_highlights"] != 2 || summary["total_highlights"] != 3 || total != 2 ||
+		most[0].Time != 0 || most[0].Count != 2 || most[1].Time != 20 || most[0].Video.Filename != "movie.mp4" || most[0].Video.LocationID != location.ID {
+		t.Fatalf("most viewed: %+v %+v total=%d", summary, most, total)
+	}
+	if _, least, _ := ranking("least"); len(least) != 2 || least[0].Time != 20 || least[1].Time != 0 {
+		t.Fatalf("least viewed: %+v", least)
+	}
+	if _, never, _ := ranking("never"); len(never) != 1 || never[0].Video.ID != other.ID || never[0].Time != 10 || never[0].Count != 0 {
+		t.Fatalf("never viewed: %+v", never)
+	}
+	request("GET", "/highlights/views?order=random", nil, http.StatusBadRequest)
 	queue.Items, queue.StartIndex = queue.Items[:1], 0
 	queue.HighlightMode = false
 	request("POST", "/videos/playlist", queue, 200)

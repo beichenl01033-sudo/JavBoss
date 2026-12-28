@@ -59,6 +59,9 @@ type PlaylistItem struct {
 	Cover     PlaylistCoverResolver
 	// OnStarted runs once per successful playback of this entry, including replays.
 	OnStarted func()
+	// OnViewed runs once per playback of this entry after it has played, unpaused,
+	// for highlightViewThreshold, so skipped entries do not count.
+	OnViewed func()
 }
 
 // PlaylistHighlight identifies a point, even when several entries load the same
@@ -473,6 +476,7 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem, startIndex int)
 		return errors.New("playlist changed while loading")
 	}
 	callbacks := make(map[int64]func(), len(items))
+	views := make(map[int64]func(), len(items))
 	subtitles := make(map[int64]SubtitleResolver, len(items))
 	subtitleSavers := make(map[int64]SubtitleOffsetSaver, len(items))
 	subtitleSelectionSavers := make(map[int64]SubtitleSelectionSaver, len(items))
@@ -485,6 +489,9 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem, startIndex int)
 	sources := make(map[string]PlaylistCoverResolver)
 	for index, entry := range entries {
 		callbacks[entry.ID] = items[index].OnStarted
+		if items[index].OnViewed != nil {
+			views[entry.ID] = items[index].OnViewed
+		}
 		subtitles[entry.ID] = items[index].Options.ResolveSubtitle
 		subtitleSavers[entry.ID] = items[index].Options.SaveSubtitleOffset
 		subtitleSelectionSavers[entry.ID] = items[index].Options.SaveSubtitleSelection
@@ -510,6 +517,7 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem, startIndex int)
 		sources[key] = item.Cover
 	}
 	s.events.setCallbacks(callbacks)
+	s.events.setViewCallbacks(views)
 	s.events.setSubtitles(subtitles, subtitleSavers, subtitleSelectionSavers)
 	s.events.setRotations(rotations)
 	s.events.setWatchReporters(reporters)

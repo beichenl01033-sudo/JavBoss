@@ -33,6 +33,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.GET("/videos/highlights", listHighlightCounts)
 	router.GET("/videos/:id/highlights", getVideoHighlights)
 	router.PATCH("/videos/:id/highlights", editVideoHighlight)
+	router.GET("/highlights/views", listHighlightViews)
 	router.GET("/videos/directories", listVideoDirectories)
 	router.GET("/videos/watched-time", getWatchedTime)
 	router.GET("/videos/watched-time/events", streamWatchedTime)

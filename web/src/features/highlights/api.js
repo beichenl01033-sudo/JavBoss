@@ -48,3 +48,10 @@ export async function playHighlights(
   if (!res.ok) throw await apiError(res)
   return res.json()
 }
+
+export async function fetchHighlightViews({ order = 'most', limit = 24, offset = 0, signal } = {}) {
+  const params = new URLSearchParams({ order, limit: String(limit), offset: String(offset) })
+  const res = await apiFetch(`/highlights/views?${params}`, { signal, cache: 'no-store' })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}
