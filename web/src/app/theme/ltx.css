@@ -1059,7 +1059,8 @@
 }
 
 :root[data-ui-style='ltx'] .jav-card__title-link {
-  display: inline;
+  display: block;
+  width: 100%;
   padding: 0;
   color: var(--lx-text);
   font: inherit;

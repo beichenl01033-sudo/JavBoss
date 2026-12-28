@@ -53,6 +53,51 @@ test(
       ),
       7
     )
+    // The title stays within the configured two rows, also with the LTX title button.
+    assert.equal(
+      await evaluate(`(() => {
+        const title = document.querySelector('.jav-card__title')
+        title.querySelector('.jav-card__main-title').textContent = 'Long title '.repeat(40)
+        const lineHeight = parseFloat(getComputedStyle(title).lineHeight)
+        return title.getBoundingClientRect().height <= lineHeight * 2 + 1
+      })()`),
+      true
+    )
+    // A real click on the clamped title text still opens the details.
+    const titleText = JSON.parse(
+      await evaluate(`(() => {
+        const range = document.createRange()
+        range.selectNodeContents(document.querySelector('.jav-card__main-title'))
+        return JSON.stringify(range.getClientRects()[0])
+      })()`)
+    )
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await command('Input.dispatchMouseEvent', {
+        type,
+        x: titleText.x + 10,
+        y: titleText.y + titleText.height / 2,
+        button: 'left',
+        clickCount: 1,
+      })
+    }
+    await waitFor(`document.querySelector('[role="dialog"]')`)
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+    await waitFor(`!document.querySelector('[role="dialog"]')`)
+    // The title button stays reachable by keyboard.
+    assert.equal(
+      await evaluate(`(() => {
+        const link = document.querySelector('.jav-card__title-link')
+        link.focus()
+        return document.activeElement === link
+      })()`),
+      true
+    )
+
     // Cover tools stack in the top-right corner, as on the LTX site.
     assert.deepEqual(
       await evaluate(

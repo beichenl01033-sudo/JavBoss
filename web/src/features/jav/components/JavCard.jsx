@@ -234,6 +234,32 @@ function JavCard(props) {
       </a>
     </span>
   ) : null
+  const titlePrefix =
+    codeText || item?.is_uncensored === true || videoCount > 1 ? (
+      <>
+        <span className="inline-flex items-center gap-1 align-baseline">
+          {codeText ? (
+            <span className="jav-card__code-text font-semibold text-gray-800 [text-box:trim-both_cap_alphabetic] dark:text-ui-text">
+              {codeText}
+            </span>
+          ) : null}
+          {item?.is_uncensored === true ? <UncensoredBadge portrait={portrait} /> : null}
+          {videoCount > 1 ? (
+            <span
+              role="img"
+              aria-label={zh(`${videoCount} 个视频`, `${videoCount} videos`)}
+              title={zh(`${videoCount} 个视频`, `${videoCount} videos`)}
+              className="inline-flex items-center gap-0.5 whitespace-nowrap rounded bg-slate-700 px-1 py-0.5 text-[10px] font-medium leading-none text-white"
+            >
+              <SmartDisplayOutlinedIcon sx={{ fontSize: 12 }} />
+              <span aria-hidden="true" className="[text-box:trim-both_cap_alphabetic]">
+                {videoCount}
+              </span>
+            </span>
+          ) : null}
+        </span>{' '}
+      </>
+    ) : null
   return (
     <>
       <div
@@ -587,51 +613,36 @@ function JavCard(props) {
         <div
           className={`jav-card__info flex flex-1 flex-col gap-2 py-3 ${portrait ? 'px-2' : 'px-3'}`}
         >
-          <div
-            className={`jav-card__title leading-tight ${portrait ? 'text-[13px]' : 'text-sm'}`}
-            title={titleText}
-            style={titleClampStyle}
-          >
-            {codeText || item?.is_uncensored === true || videoCount > 1 ? (
-              <>
-                <span className="inline-flex items-center gap-1 align-baseline">
-                  {codeText ? (
-                    <span className="jav-card__code-text font-semibold text-gray-800 [text-box:trim-both_cap_alphabetic] dark:text-ui-text">
-                      {codeText}
-                    </span>
-                  ) : null}
-                  {item?.is_uncensored === true ? <UncensoredBadge portrait={portrait} /> : null}
-                  {videoCount > 1 ? (
-                    <span
-                      role="img"
-                      aria-label={zh(`${videoCount} 个视频`, `${videoCount} videos`)}
-                      title={zh(`${videoCount} 个视频`, `${videoCount} videos`)}
-                      className="inline-flex items-center gap-0.5 whitespace-nowrap rounded bg-slate-700 px-1 py-0.5 text-[10px] font-medium leading-none text-white"
-                    >
-                      <SmartDisplayOutlinedIcon sx={{ fontSize: 12 }} />
-                      <span aria-hidden="true" className="[text-box:trim-both_cap_alphabetic]">
-                        {videoCount}
-                      </span>
-                    </span>
-                  ) : null}
-                </span>{' '}
-              </>
-            ) : null}
-            {ltx ? (
-              // The LTX title opens the details, as the site's title link does.
+          {ltx ? (
+            // The LTX title opens the details, as the site's title link does. A button is
+            // an atomic inline box, so the row clamp goes on a span inside it.
+            <div
+              className={`jav-card__title leading-tight ${portrait ? 'text-[13px]' : 'text-sm'}`}
+              title={titleText}
+            >
               <button
                 type="button"
-                className="jav-card__main-title jav-card__title-link card-modal-trigger"
+                className="jav-card__title-link card-modal-trigger"
                 onClick={(event) => handleCoverClick(event, handleOpenDetail)}
               >
-                {mainTitle}
+                <span className="block" style={titleClampStyle}>
+                  {titlePrefix}
+                  <span className="jav-card__main-title">{mainTitle}</span>
+                </span>
               </button>
-            ) : (
+            </div>
+          ) : (
+            <div
+              className={`jav-card__title leading-tight ${portrait ? 'text-[13px]' : 'text-sm'}`}
+              title={titleText}
+              style={titleClampStyle}
+            >
+              {titlePrefix}
               <span className="jav-card__main-title font-medium text-gray-800 dark:text-ui-text">
                 {mainTitle}
               </span>
-            )}
-          </div>
+            </div>
+          )}
           <div
             className={`jav-card__meta flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? 'jav-card-portrait-timing -my-0.5' : 'gap-2'}`}
           >
