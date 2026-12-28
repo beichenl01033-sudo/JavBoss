@@ -619,6 +619,7 @@ function JavCard(props) {
             <div
               className={`jav-card__title leading-tight ${portrait ? 'text-[13px]' : 'text-sm'}`}
               title={titleText}
+              style={{ '--jav-title-rows': titleClampStyle?.WebkitLineClamp || 0 }}
             >
               <button
                 type="button"
@@ -643,82 +644,182 @@ function JavCard(props) {
               </span>
             </div>
           )}
-          <div
-            className={`jav-card__meta flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? 'jav-card-portrait-timing -my-0.5' : 'gap-2'}`}
-          >
-            <div
-              className={`jav-card__meta-items flex min-w-0 flex-1 items-center ${portrait ? 'flex-wrap gap-x-1.5' : 'gap-x-3 overflow-hidden'}`}
-            >
-              <span
-                className={`inline-flex shrink-0 items-center ${portrait ? 'gap-px' : 'gap-1'}`}
-              >
-                <Tooltip title={zh('发行日期', 'Release date')} arrow>
-                  <span className="inline-flex">
-                    <ReleaseIcon compact={portrait} />
-                  </span>
-                </Tooltip>
-                <span>{releaseText}</span>
-              </span>
-              <span
-                className={`inline-flex shrink-0 items-center ${portrait ? 'gap-px' : 'gap-1'}`}
-              >
-                <Tooltip title={zh('时长', 'Duration')} arrow>
-                  <span className="inline-flex">
-                    <DurationIcon compact={portrait} />
-                  </span>
-                </Tooltip>
-                <span title={fullDurationText}>
-                  {portrait ? compactDurationText : fullDurationText}
+          {ltx ? (
+            // LTX cards keep every field on its own fixed single-line row, so the same
+            // information sits at the same height on every card in the grid.
+            <>
+              <div className="jav-card__ltx-row jav-card__ltx-row--idols">
+                <div className="jav-card__ltx-fill">
+                  {!hideIdols && Array.isArray(item?.idols) && item.idols.length > 0 ? (
+                    <IdolTagList
+                      compact
+                      idols={item.idols}
+                      maxRows={1}
+                      preferChineseName={preferChineseName}
+                      buildIdolFilterHref={buildIdolFilterHref}
+                      onIdolClick={onIdolClick}
+                      onFilterLinkClick={handleFilterLinkClick}
+                      onIdolHoverStart={handleIdolHoverStart}
+                      onIdolHoverEnd={scheduleHoverClose}
+                    />
+                  ) : null}
+                </div>
+                <WatchTimeIcons
+                  watchedMs={item?.watched_ms}
+                  entityType="javs"
+                  entityId={item?.id}
+                  compact
+                />
+              </div>
+              <div className="jav-card__ltx-row jav-card__ltx-row--meta jav-card__meta">
+                <span className="jav-card__ltx-fill jav-card__ltx-text">
+                  <span title={zh('发行日期', 'Release date')}>{releaseText}</span>
+                  {showStudio ? (
+                    <>
+                      <span className="jav-card__ltx-sep" aria-hidden="true">
+                        ·
+                      </span>
+                      <a
+                        href={buildStudioFilterHref(item.studio)}
+                        title={studioText}
+                        className="jav-card__ltx-link"
+                        onClick={(event) =>
+                          handleFilterLinkClick(event, () => {
+                            if (canFilterStudio) onStudioClick(item.studio)
+                          })
+                        }
+                        onMouseEnter={(event) => handleStudioHoverStart(item.studio, event)}
+                        onMouseLeave={scheduleHoverClose}
+                      >
+                        {studioText}
+                      </a>
+                    </>
+                  ) : null}
                 </span>
-              </span>
-              {!portrait ? studioMetadata : null}
-            </div>
-            <WatchTimeIcons
-              watchedMs={item?.watched_ms}
-              entityType="javs"
-              entityId={item?.id}
-              compact={portrait}
-            />
-          </div>
-          {(portrait && showStudio) || showSeries ? (
-            <div
-              className={`jav-card__meta flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? '-my-0.5 gap-2' : 'gap-3'}`}
-            >
-              {portrait ? studioMetadata : null}
-              {showSeries ? (
-                <div
-                  className={`flex min-w-0 items-center ${portrait ? 'flex-1 gap-0.5' : 'gap-1'}`}
-                >
-                  <Tooltip title={zh('系列', 'Series')} arrow>
-                    <span className="inline-flex shrink-0">
-                      <CollectionsBookmarkOutlinedIcon
-                        sx={{ fontSize: portrait ? 12 : 14 }}
-                        className="shrink-0 text-emerald-600 dark:text-emerald-300"
-                      />
+                <span className="jav-card__ltx-aside" title={fullDurationText}>
+                  {compactDurationText}
+                </span>
+              </div>
+              {!hideSeries ? (
+                <div className="jav-card__ltx-row jav-card__ltx-row--series jav-card__meta">
+                  {showSeries ? (
+                    <span className="jav-card__ltx-fill jav-card__ltx-text">
+                      <a
+                        href={buildSeriesFilterHref(preferredSeries)}
+                        title={seriesText}
+                        className="jav-card__ltx-link"
+                        onClick={(event) =>
+                          handleFilterLinkClick(event, () => {
+                            if (canFilterSeries) onSeriesClick(preferredSeries)
+                          })
+                        }
+                        onMouseEnter={(event) => handleSeriesHoverStart(preferredSeries, event)}
+                        onMouseLeave={scheduleHoverClose}
+                      >
+                        {seriesText}
+                      </a>
                     </span>
-                  </Tooltip>
-                  <a
-                    href={buildSeriesFilterHref(preferredSeries)}
-                    title={seriesText}
-                    className={`min-w-0 text-left ${portrait ? 'truncate leading-4' : 'whitespace-normal break-words leading-snug'} ${
-                      canFilterSeries
-                        ? 'cursor-pointer hover:text-ui-primary-hover hover:underline dark:hover:text-blue-300'
-                        : ''
-                    }`}
-                    onClick={(event) =>
-                      handleFilterLinkClick(event, () => {
-                        if (canFilterSeries) onSeriesClick(preferredSeries)
-                      })
-                    }
-                    onMouseEnter={(event) => handleSeriesHoverStart(preferredSeries, event)}
-                    onMouseLeave={scheduleHoverClose}
-                  >
-                    {seriesText}
-                  </a>
+                  ) : null}
                 </div>
               ) : null}
-            </div>
-          ) : null}
+              {!hideTags ? (
+                <div className="jav-card__ltx-row jav-card__ltx-row--tags">
+                  {tags.length > 0 ? (
+                    <div className="jav-card__ltx-fill">
+                      <JavTagList
+                        highSaturation={highSaturationTags}
+                        compact
+                        tags={tags}
+                        maxRows={1}
+                        buildTagFilterHref={buildTagFilterHref}
+                        onTagClick={onTagClick}
+                        onFilterLinkClick={handleFilterLinkClick}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <div
+                className={`jav-card__meta flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? 'jav-card-portrait-timing -my-0.5' : 'gap-2'}`}
+              >
+                <div
+                  className={`jav-card__meta-items flex min-w-0 flex-1 items-center ${portrait ? 'flex-wrap gap-x-1.5' : 'gap-x-3 overflow-hidden'}`}
+                >
+                  <span
+                    className={`inline-flex shrink-0 items-center ${portrait ? 'gap-px' : 'gap-1'}`}
+                  >
+                    <Tooltip title={zh('发行日期', 'Release date')} arrow>
+                      <span className="inline-flex">
+                        <ReleaseIcon compact={portrait} />
+                      </span>
+                    </Tooltip>
+                    <span>{releaseText}</span>
+                  </span>
+                  <span
+                    className={`inline-flex shrink-0 items-center ${portrait ? 'gap-px' : 'gap-1'}`}
+                  >
+                    <Tooltip title={zh('时长', 'Duration')} arrow>
+                      <span className="inline-flex">
+                        <DurationIcon compact={portrait} />
+                      </span>
+                    </Tooltip>
+                    <span title={fullDurationText}>
+                      {portrait ? compactDurationText : fullDurationText}
+                    </span>
+                  </span>
+                  {!portrait ? studioMetadata : null}
+                </div>
+                <WatchTimeIcons
+                  watchedMs={item?.watched_ms}
+                  entityType="javs"
+                  entityId={item?.id}
+                  compact={portrait}
+                />
+              </div>
+              {(portrait && showStudio) || showSeries ? (
+                <div
+                  className={`jav-card__meta flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? '-my-0.5 gap-2' : 'gap-3'}`}
+                >
+                  {portrait ? studioMetadata : null}
+                  {showSeries ? (
+                    <div
+                      className={`flex min-w-0 items-center ${portrait ? 'flex-1 gap-0.5' : 'gap-1'}`}
+                    >
+                      <Tooltip title={zh('系列', 'Series')} arrow>
+                        <span className="inline-flex shrink-0">
+                          <CollectionsBookmarkOutlinedIcon
+                            sx={{ fontSize: portrait ? 12 : 14 }}
+                            className="shrink-0 text-emerald-600 dark:text-emerald-300"
+                          />
+                        </span>
+                      </Tooltip>
+                      <a
+                        href={buildSeriesFilterHref(preferredSeries)}
+                        title={seriesText}
+                        className={`min-w-0 text-left ${portrait ? 'truncate leading-4' : 'whitespace-normal break-words leading-snug'} ${
+                          canFilterSeries
+                            ? 'cursor-pointer hover:text-ui-primary-hover hover:underline dark:hover:text-blue-300'
+                            : ''
+                        }`}
+                        onClick={(event) =>
+                          handleFilterLinkClick(event, () => {
+                            if (canFilterSeries) onSeriesClick(preferredSeries)
+                          })
+                        }
+                        onMouseEnter={(event) => handleSeriesHoverStart(preferredSeries, event)}
+                        onMouseLeave={scheduleHoverClose}
+                      >
+                        {seriesText}
+                      </a>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
+          )}
           <Popper
             open={Boolean(previewStudio && studioHoverAnchorEl)}
             anchorEl={studioHoverAnchorEl}
@@ -783,56 +884,54 @@ function JavCard(props) {
               ) : null}
             </div>
           </Popper>
-          {!hideIdols && Array.isArray(item?.idols) && item.idols.length > 0 && (
-            <>
-              <IdolTagList
-                compact={portrait}
-                idols={item.idols}
-                maxRows={idolTagMaxRows}
-                preferChineseName={preferChineseName}
-                buildIdolFilterHref={buildIdolFilterHref}
-                onIdolClick={onIdolClick}
-                onFilterLinkClick={handleFilterLinkClick}
-                onIdolHoverStart={handleIdolHoverStart}
-                onIdolHoverEnd={scheduleHoverClose}
-              />
-              <Popper
-                open={Boolean(previewIdol && idolHoverAnchorEl)}
-                anchorEl={idolHoverAnchorEl}
-                placement="right-start"
-                className="z-[1400]"
-                modifiers={[
-                  {
-                    name: 'offset',
-                    options: {
-                      offset: [10, 0],
-                    },
-                  },
-                ]}
-              >
-                <div
-                  className="w-[220px]"
-                  onMouseEnter={clearHoverCloseTimer}
-                  onMouseLeave={scheduleHoverClose}
-                >
-                  {previewIdol ? (
-                    <IdolCard
-                      item={previewIdol}
-                      onSelectIdol={(idol) => onIdolClick?.(idol)}
-                      onOpenFavorites={onOpenFavorites}
-                      onOpenCoverEditor={handleOpenIdolCoverEditor}
-                      onOpenEditor={handleOpenIdolEditor}
-                      href={buildIdolFilterHref(previewIdol)}
-                      coverAspectPercent={coverAspectPercent}
-                      showWorkCount={showIdolWorkCount}
-                      preferChineseName={preferChineseName}
-                    />
-                  ) : null}
-                </div>
-              </Popper>
-            </>
-          )}
-          {!hideTags && tags.length > 0 && (
+          {!ltx && !hideIdols && Array.isArray(item?.idols) && item.idols.length > 0 ? (
+            <IdolTagList
+              compact={portrait}
+              idols={item.idols}
+              maxRows={idolTagMaxRows}
+              preferChineseName={preferChineseName}
+              buildIdolFilterHref={buildIdolFilterHref}
+              onIdolClick={onIdolClick}
+              onFilterLinkClick={handleFilterLinkClick}
+              onIdolHoverStart={handleIdolHoverStart}
+              onIdolHoverEnd={scheduleHoverClose}
+            />
+          ) : null}
+          <Popper
+            open={Boolean(previewIdol && idolHoverAnchorEl)}
+            anchorEl={idolHoverAnchorEl}
+            placement="right-start"
+            className="z-[1400]"
+            modifiers={[
+              {
+                name: 'offset',
+                options: {
+                  offset: [10, 0],
+                },
+              },
+            ]}
+          >
+            <div
+              className="w-[220px]"
+              onMouseEnter={clearHoverCloseTimer}
+              onMouseLeave={scheduleHoverClose}
+            >
+              {previewIdol ? (
+                <IdolCard
+                  item={previewIdol}
+                  onSelectIdol={(idol) => onIdolClick?.(idol)}
+                  onOpenFavorites={onOpenFavorites}
+                  onOpenCoverEditor={handleOpenIdolCoverEditor}
+                  onOpenEditor={handleOpenIdolEditor}
+                  href={buildIdolFilterHref(previewIdol)}
+                  coverAspectPercent={coverAspectPercent}
+                  showWorkCount={showIdolWorkCount}
+                  preferChineseName={preferChineseName}
+                />
+              ) : null}
+            </div>
+          </Popper>
+          {!ltx && !hideTags && tags.length > 0 && (
             <JavTagList
               highSaturation={highSaturationTags}
               compact={portrait}

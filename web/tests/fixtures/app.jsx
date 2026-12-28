@@ -164,7 +164,10 @@ window.fetch = async (input, init = {}) => {
     if (!provider) return Response.json({ error_en: 'Invalid provider' }, { status: 400 })
     return updateProviderBaseURL(provider, init.body)
   }
-  if (url.pathname === '/jav') return Response.json({ items: [jav], total: 1 })
+  if (url.pathname === '/jav') {
+    const items = window.fixtureJavItems || [jav]
+    return Response.json({ items, total: items.length })
+  }
   if (url.pathname === '/jav/items/1') {
     if (init.method === 'PUT') Object.assign(jav, JSON.parse(init.body))
     return Response.json(jav)

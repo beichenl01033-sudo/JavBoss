@@ -1072,3 +1072,58 @@
 :root[data-ui-style='ltx'] .jav-card__title-link:hover {
   color: var(--lx-accent);
 }
+
+/* Fixed card rows: title, idols, date and studio, series and tags each keep one slot,
+   so the same field lines up across the cards of a grid row. */
+:root[data-ui-style='ltx'] .jav-card__title {
+  min-height: calc(var(--jav-title-rows, 0) * 1lh);
+}
+
+.jav-card__ltx-row {
+  display: flex;
+  min-width: 0;
+  min-height: 20px;
+  align-items: center;
+  gap: 6px;
+  color: var(--lx-muted);
+  font-size: var(--lx-text-xs);
+}
+
+.jav-card__ltx-fill {
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.jav-card__ltx-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jav-card__ltx-sep {
+  padding: 0 0.3em;
+}
+
+.jav-card__ltx-link {
+  color: inherit;
+}
+
+.jav-card__ltx-link:hover {
+  color: var(--lx-accent);
+}
+
+.jav-card__ltx-aside {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* One chip row: long names are cut instead of wrapping onto a second line. */
+.jav-card__ltx-row .jav-idol-chip,
+.jav-card__ltx-row--tags a {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+  white-space: nowrap;
+}
