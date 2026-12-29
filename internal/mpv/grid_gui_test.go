@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -154,6 +155,11 @@ func TestGridTilesWithRealMPVWindows(t *testing.T) {
 	}
 	send(2, "keypress", "RIGHT")
 	eventually("→ to step forward", positions(1, 1, 0, 0))
+	eventually("read-ahead to follow the tiles", func() bool {
+		grid.prefetch.mu.Lock()
+		defer grid.prefetch.mu.Unlock()
+		return slices.Equal(grid.prefetch.pos, []int{1, 1, 0, 0})
+	})
 	send(2, "keypress", "RIGHT")
 	send(2, "keypress", "LEFT")
 	eventually("← to undo the step past the end", positions(1, 1, 0, 0))

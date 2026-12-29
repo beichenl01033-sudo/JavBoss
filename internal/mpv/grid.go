@@ -26,6 +26,7 @@ const (
 	gridObserveMouse  = 1
 	gridObserveOSD    = 2
 	gridObserveHiDPI  = 3
+	gridObservePos    = 4
 	gridActionPause   = "toggle-pause"
 	gridActionNext    = "next"
 	gridActionPrev    = "prev"
@@ -74,6 +75,7 @@ func PlayGrid(items []PlaylistItem, startIndex int) (int, error) {
 	stopActiveGrid()
 
 	grid := newGridSession(len(queues))
+	grid.prefetch = newGridPrefetcher(queues, warmGridEntry, gridPrefetchEligible)
 	for index, queue := range queues {
 		tile, err := startGridTile(index, queue)
 		if err != nil {
@@ -212,6 +214,8 @@ type gridSession struct {
 	// Command sinks; replaced in tests.
 	run   func(ipcPath string, command []any) error
 	query func(ipcPath string, command []any) (json.RawMessage, error)
+	// Nil when nothing is read ahead, as in tests.
+	prefetch *gridPrefetcher
 }
 
 func newGridSession(count int) *gridSession {
@@ -227,6 +231,7 @@ func newGridSession(count int) *gridSession {
 }
 
 func (g *gridSession) stop() {
+	g.prefetch.stop()
 	g.mu.Lock()
 	g.stopped = true
 	tiles := append([]*gridTile(nil), g.tiles...)
@@ -248,7 +253,7 @@ func (g *gridSession) watch(tile *gridTile) {
 		return
 	}
 	defer client.Close()
-	for id, property := range map[int]string{gridObserveMouse: "mouse-pos", gridObserveOSD: "osd-dimensions", gridObserveHiDPI: "display-hidpi-scale"} {
+	for id, property := range map[int]string{gridObserveMouse: "mouse-pos", gridObserveOSD: "osd-dimensions", gridObserveHiDPI: "display-hidpi-scale", gridObservePos: "playlist-pos"} {
 		request, _ := json.Marshal(map[string]any{"command": []any{"observe_property", id, property}})
 		if _, err := client.conn.Write(append(request, '\n')); err != nil {
 			return
@@ -324,6 +329,11 @@ func (g *gridSession) handleProperty(tile *gridTile, name string, data json.RawM
 		tile.scale = scale
 		g.mu.Unlock()
 		g.drawCenterDot(tile)
+	case "playlist-pos":
+		var pos int
+		if json.Unmarshal(data, &pos) == nil {
+			g.prefetch.moved(tile.index, pos)
+		}
 	}
 }
 
@@ -593,7 +603,9 @@ func (g *gridSession) tileClosed(tile *gridTile) {
 			g.runLogged(other, []any{"set_property", "pause", paused})
 		}
 	}
+	g.prefetch.closed(tile.index)
 	if len(open) == 0 {
+		g.prefetch.stop()
 		activeGridMu.Lock()
 		if activeGrid == g {
 			activeGrid = nil
