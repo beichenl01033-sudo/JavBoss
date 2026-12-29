@@ -112,7 +112,7 @@ func TestGridTilesWithRealMPVWindows(t *testing.T) {
 
 	send(1, "mouse", 100, 100)
 	eventually("tile 2 to play alone", func() bool {
-		return property(1, "volume") == float64(gridSoloVolume) && property(0, "mute") == true && property(3, "mute") == true
+		return property(1, "volume") == float64(grid.volume) && property(0, "mute") == true && property(3, "mute") == true
 	})
 
 	grid.mu.Lock()
@@ -121,7 +121,7 @@ func TestGridTilesWithRealMPVWindows(t *testing.T) {
 	send(1, "mouse", 3, int(height)-3)
 	eventually("the centre to restore every tile", func() bool {
 		for tile := 0; tile < 4; tile++ {
-			if property(tile, "mute") != false || property(tile, "volume") != float64(gridAllVolume) {
+			if property(tile, "mute") != false || property(tile, "volume") != float64(grid.volume) {
 				return false
 			}
 		}
@@ -143,7 +143,7 @@ func TestGridTilesWithRealMPVWindows(t *testing.T) {
 	send(2, "script-message", gridMessage, gridActionZoom)
 	eventually("tile 3 to zoom", func() bool {
 		return property(2, "fullscreen") == true && property(0, "pause") == true && property(2, "pause") == false &&
-			property(2, "volume") == float64(gridSoloVolume) && property(1, "mute") == true
+			property(2, "volume") == float64(grid.volume) && property(1, "mute") == true
 	})
 	send(2, "script-message", gridMessage, gridActionClose)
 	eventually("escape to leave the zoom", func() bool {

@@ -140,6 +140,7 @@ func newTestGrid(count int) (*gridSession, *gridCommandLog) {
 	log := &gridCommandLog{paused: map[string]bool{}}
 	grid := newGridSession(count)
 	grid.run, grid.query = log.run, log.query
+	grid.volume = 45
 	for i := range grid.tiles {
 		grid.tiles[i] = &gridTile{index: i, ipcPath: fmt.Sprintf("t%d", i), scale: 2, width: 1920, height: 1032}
 	}
@@ -151,17 +152,33 @@ func moveMouse(grid *gridSession, index int, x, y float64, hover bool) {
 	grid.handleProperty(grid.tiles[index], "mouse-pos", raw)
 }
 
+func TestGridUsesTheConfiguredInitialVolume(t *testing.T) {
+	previous := playerConfigProvider
+	t.Cleanup(func() { SetPlayerConfigProvider(previous) })
+	for _, tc := range []struct {
+		raw  string
+		want int
+	}{{"35", 35}, {"0", 0}, {"", defaultVolume}, {"999", defaultVolume}} {
+		SetPlayerConfigProvider(func() (map[string]string, error) {
+			return map[string]string{playerVolumeConfigKey: tc.raw}, nil
+		})
+		if got := newGridSession(4).volume; got != tc.want {
+			t.Fatalf("player_volume %q: grid volume = %d, want %d", tc.raw, got, tc.want)
+		}
+	}
+}
+
 func TestGridAudioFollowsThePointer(t *testing.T) {
 	grid, log := newTestGrid(4)
 	grid.applyAudio(gridAudioAllTiles)
-	if got := log.take(); len(got) != 8 || !strings.Contains(strings.Join(got, "\n"), "t3 set_property volume 60") {
+	if got := log.take(); len(got) != 8 || !strings.Contains(strings.Join(got, "\n"), "t3 set_property volume 45") {
 		t.Fatalf("initial audio: %v", got)
 	}
 
 	moveMouse(grid, 1, 400, 300, true)
 	want := []string{
 		"t0 set_property mute true",
-		"t1 set_property mute false", "t1 set_property volume 100",
+		"t1 set_property mute false", "t1 set_property volume 45",
 		"t2 set_property mute true",
 		"t3 set_property mute true",
 	}
@@ -175,14 +192,14 @@ func TestGridAudioFollowsThePointer(t *testing.T) {
 
 	// The shared centre (inner corner of tile 2 is its bottom-left) restores all tiles.
 	moveMouse(grid, 1, 20, 1020, true)
-	if got := strings.Join(log.take(), "\n"); strings.Count(got, "volume 60") != 4 || strings.Contains(got, "mute true") {
+	if got := strings.Join(log.take(), "\n"); strings.Count(got, "volume 45") != 4 || strings.Contains(got, "mute true") {
 		t.Fatalf("centre did not restore every tile:\n%s", got)
 	}
 
 	// A missed leave event must not keep an older tile soloed.
 	moveMouse(grid, 0, 100, 100, true)
 	moveMouse(grid, 2, 100, 100, true)
-	if got := strings.Join(log.take(), "\n"); !strings.Contains(got, "t2 set_property volume 100") || !strings.Contains(got, "t0 set_property mute true") {
+	if got := strings.Join(log.take(), "\n"); !strings.Contains(got, "t2 set_property volume 45") || !strings.Contains(got, "t0 set_property mute true") {
 		t.Fatalf("newest hovered tile did not win:\n%s", got)
 	}
 	moveMouse(grid, 0, 100, 100, false)
@@ -192,7 +209,7 @@ func TestGridAudioFollowsThePointer(t *testing.T) {
 	log.take()
 	// Leaving the grid also restores every tile.
 	moveMouse(grid, 3, 900, 500, false)
-	if got := strings.Join(log.take(), "\n"); strings.Count(got, "volume 60") != 4 {
+	if got := strings.Join(log.take(), "\n"); strings.Count(got, "volume 45") != 4 {
 		t.Fatalf("leaving did not restore every tile:\n%s", got)
 	}
 }
@@ -214,7 +231,7 @@ func TestGridActionsApplyToEveryTileAndZoomPausesTheRest(t *testing.T) {
 
 	grid.handleAction(grid.tiles[1], gridActionZoom)
 	got = strings.Join(log.take(), "\n")
-	for _, want := range []string{"t1 set_property fullscreen true", "t1 set_property ontop true", "t0 set_property pause true", "t3 set_property pause true", "t1 set_property volume 100", "t0 set_property mute true"} {
+	for _, want := range []string{"t1 set_property fullscreen true", "t1 set_property ontop true", "t0 set_property pause true", "t3 set_property pause true", "t1 set_property volume 45", "t0 set_property mute true"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("zoom lacks %q:\n%s", want, got)
 		}
@@ -236,7 +253,7 @@ func TestGridActionsApplyToEveryTileAndZoomPausesTheRest(t *testing.T) {
 	// Escape leaves the zoom first and restores each tile's own pause state.
 	grid.handleAction(grid.tiles[1], gridActionClose)
 	got = strings.Join(log.take(), "\n")
-	for _, want := range []string{"t1 set_property fullscreen false", "t0 set_property pause false", "t2 set_property pause true", "t3 set_property pause false", "t2 set_property volume 60"} {
+	for _, want := range []string{"t1 set_property fullscreen false", "t0 set_property pause false", "t2 set_property pause true", "t3 set_property pause false", "t2 set_property volume 45"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("unzoom lacks %q:\n%s", want, got)
 		}
@@ -259,7 +276,7 @@ func TestGridClosedTileLeavesTheRestPlaying(t *testing.T) {
 
 	grid.tileClosed(grid.tiles[0])
 	got := strings.Join(log.take(), "\n")
-	if grid.zoomed != -1 || strings.Contains(got, "t0 ") || strings.Count(got, "volume 60") != 3 {
+	if grid.zoomed != -1 || strings.Contains(got, "t0 ") || strings.Count(got, "volume 45") != 3 {
 		t.Fatalf("closing the zoomed tile:\n%s zoomed=%d", got, grid.zoomed)
 	}
 	grid.handleAction(grid.tiles[1], gridActionNext)

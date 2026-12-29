@@ -20,8 +20,6 @@ import (
 const (
 	gridMaxTiles      = 4
 	gridMessage       = "javboss-grid"
-	gridAllVolume     = 60
-	gridSoloVolume    = 100
 	gridOverlayID     = 4701
 	gridCenterRadius  = 30 // logical pixels around the point where the tiles meet
 	gridDotRadius     = 7
@@ -202,6 +200,7 @@ type gridSession struct {
 	mu       sync.Mutex
 	tiles    []*gridTile
 	soloed   int
+	volume   int
 	zoomed   int
 	stopped  bool
 	hoverSeq uint64
@@ -211,9 +210,11 @@ type gridSession struct {
 }
 
 func newGridSession(count int) *gridSession {
+	_, _, volume, _, _ := loadConfiguredPlayerBaseSettings()
 	return &gridSession{
 		tiles:  make([]*gridTile, count),
 		soloed: math.MinInt,
+		volume: volume,
 		zoomed: -1,
 		run:    runIPCCommand,
 		query:  queryIPCCommand,
@@ -370,9 +371,10 @@ func (g *gridSession) applyAudio(target int) {
 	}
 	g.soloed = target
 	tiles := g.openTilesLocked()
+	volume := g.volume
 	g.mu.Unlock()
 	for _, tile := range tiles {
-		commands := gridAudioCommands(tile.index, target)
+		commands := gridAudioCommands(tile.index, target, volume)
 		for _, command := range commands {
 			if err := g.run(tile.ipcPath, command); err != nil {
 				logging.Error("set grid tile %d audio: %v", tile.index+1, err)
@@ -381,12 +383,10 @@ func (g *gridSession) applyAudio(target int) {
 	}
 }
 
-func gridAudioCommands(index, target int) [][]any {
+func gridAudioCommands(index, target, volume int) [][]any {
 	switch {
-	case target == gridAudioAllTiles:
-		return [][]any{{"set_property", "mute", false}, {"set_property", "volume", gridAllVolume}}
-	case index == target:
-		return [][]any{{"set_property", "mute", false}, {"set_property", "volume", gridSoloVolume}}
+	case target == gridAudioAllTiles, index == target:
+		return [][]any{{"set_property", "mute", false}, {"set_property", "volume", volume}}
 	default:
 		return [][]any{{"set_property", "mute", true}}
 	}
