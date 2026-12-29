@@ -28,6 +28,7 @@ const (
 	gridObserveHiDPI  = 3
 	gridActionPause   = "toggle-pause"
 	gridActionNext    = "next"
+	gridActionPrev    = "prev"
 	gridActionClose   = "close"
 	gridActionZoom    = "zoom"
 	gridAudioAllTiles = -1
@@ -47,6 +48,7 @@ var gridTileGeometries = [gridMaxTiles]string{
 var gridKeyBindings = [][2]string{
 	{"SPACE", gridActionPause},
 	{"RIGHT", gridActionNext},
+	{"LEFT", gridActionPrev},
 	{"ESC", gridActionClose},
 	{"f", gridActionZoom},
 	{"F", gridActionZoom},
@@ -194,6 +196,9 @@ type gridTile struct {
 	closed   bool
 	// Whether the tile was paused before another tile was zoomed.
 	pausedBeforeZoom bool
+	// Next steps absorbed while already on the last entry; previous steps undo
+	// these first so the tiles stay on the same round of the deal.
+	skipsPastEnd int
 }
 
 type gridSession struct {
@@ -402,6 +407,22 @@ func (g *gridSession) openTilesLocked() []*gridTile {
 	return tiles
 }
 
+// atPlaylistEnd reports whether the tile is on its last entry. Unknown state
+// counts as not at the end so the step is still attempted.
+func (g *gridSession) atPlaylistEnd(tile *gridTile) bool {
+	property := func(name string) (int, bool) {
+		raw, err := g.query(tile.ipcPath, []any{"get_property", name})
+		var value int
+		if err != nil || json.Unmarshal(raw, &value) != nil {
+			return 0, false
+		}
+		return value, true
+	}
+	pos, okPos := property("playlist-pos")
+	count, okCount := property("playlist-count")
+	return okPos && okCount && pos >= count-1
+}
+
 func (g *gridSession) handleAction(origin *gridTile, action string) {
 	g.mu.Lock()
 	targets := g.openTilesLocked()
@@ -422,8 +443,28 @@ func (g *gridSession) handleAction(origin *gridTile, action string) {
 		}
 	case gridActionNext:
 		for _, tile := range targets {
-			// The last entry has no successor; keep playing it.
+			if g.atPlaylistEnd(tile) {
+				// The last entry has no successor; keep playing it, but remember the
+				// skip so the matching previous step leaves it here too.
+				g.mu.Lock()
+				tile.skipsPastEnd++
+				g.mu.Unlock()
+				continue
+			}
 			_ = g.run(tile.ipcPath, []any{"playlist-next"})
+		}
+	case gridActionPrev:
+		for _, tile := range targets {
+			g.mu.Lock()
+			held := tile.skipsPastEnd > 0
+			if held {
+				tile.skipsPastEnd--
+			}
+			g.mu.Unlock()
+			if !held {
+				// The first entry has no predecessor; keep playing it.
+				_ = g.run(tile.ipcPath, []any{"playlist-prev"})
+			}
 		}
 	case gridActionClose:
 		g.mu.Lock()

@@ -140,6 +140,26 @@ func TestGridTilesWithRealMPVWindows(t *testing.T) {
 	send(2, "script-message", gridMessage, gridActionPause)
 	eventually("every tile to resume", func() bool { return property(0, "pause") == false && property(3, "pause") == false })
 
+	// Six clips deal 2, 2, 1, 1: the short tiles hold their only clip, and ← brings
+	// every tile back to the first round.
+	positions := func(want ...float64) func() bool {
+		return func() bool {
+			for tile, pos := range want {
+				if property(tile, "playlist-pos") != pos {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	send(2, "keypress", "RIGHT")
+	eventually("→ to step forward", positions(1, 1, 0, 0))
+	send(2, "keypress", "RIGHT")
+	send(2, "keypress", "LEFT")
+	eventually("← to undo the step past the end", positions(1, 1, 0, 0))
+	send(2, "keypress", "LEFT")
+	eventually("← to step back", positions(0, 0, 0, 0))
+
 	send(2, "script-message", gridMessage, gridActionZoom)
 	eventually("tile 3 to zoom", func() bool {
 		return property(2, "fullscreen") == true && property(0, "pause") == true && property(2, "pause") == false &&

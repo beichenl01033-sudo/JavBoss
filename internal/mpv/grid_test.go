@@ -110,6 +110,9 @@ type gridCommandLog struct {
 	mu      sync.Mutex
 	entries []string
 	paused  map[string]bool
+	// Simulated playlists; tiles without a count answer like an unknown property.
+	pos   map[string]int
+	count map[string]int
 }
 
 func (l *gridCommandLog) run(ipcPath string, command []any) error {
@@ -119,15 +122,30 @@ func (l *gridCommandLog) run(ipcPath string, command []any) error {
 	if len(command) == 3 && command[0] == "set_property" && command[1] == "pause" {
 		l.paused[ipcPath] = command[2].(bool)
 	}
+	if count, ok := l.count[ipcPath]; ok && len(command) == 1 {
+		switch {
+		case command[0] == "playlist-next" && l.pos[ipcPath] < count-1:
+			l.pos[ipcPath]++
+		case command[0] == "playlist-prev" && l.pos[ipcPath] > 0:
+			l.pos[ipcPath]--
+		}
+	}
 	return nil
 }
 
 func (l *gridCommandLog) query(ipcPath string, command []any) (json.RawMessage, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if count, ok := l.count[ipcPath]; ok && len(command) == 2 {
+		switch command[1] {
+		case "playlist-pos":
+			return json.Marshal(l.pos[ipcPath])
+		case "playlist-count":
+			return json.Marshal(count)
+		}
+	}
 	return json.Marshal(l.paused[ipcPath])
 }
-
 func (l *gridCommandLog) take() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -265,6 +283,45 @@ func TestGridActionsApplyToEveryTileAndZoomPausesTheRest(t *testing.T) {
 	grid.handleAction(grid.tiles[0], gridActionClose)
 	if got := strings.Join(log.take(), "\n"); strings.Count(got, "quit") != 4 {
 		t.Fatalf("escape did not close every tile:\n%s", got)
+	}
+}
+
+func TestGridPreviousUndoesNextAcrossUnevenTiles(t *testing.T) {
+	grid, log := newTestGrid(4)
+	// Ten highlights dealt over four tiles: 3, 3, 2, 2 entries.
+	log.pos = map[string]int{}
+	log.count = map[string]int{"t0": 3, "t1": 3, "t2": 2, "t3": 2}
+	positions := func() []int {
+		log.mu.Lock()
+		defer log.mu.Unlock()
+		return []int{log.pos["t0"], log.pos["t1"], log.pos["t2"], log.pos["t3"]}
+	}
+	steps := []struct {
+		action string
+		want   []int
+	}{
+		{gridActionPrev, []int{0, 0, 0, 0}}, // nothing before the first round
+		{gridActionNext, []int{1, 1, 1, 1}},
+		{gridActionNext, []int{2, 2, 1, 1}}, // shorter tiles hold their last entry
+		{gridActionNext, []int{2, 2, 1, 1}},
+		{gridActionPrev, []int{2, 2, 1, 1}}, // undoes the step past every end
+		{gridActionPrev, []int{1, 1, 1, 1}}, // all tiles back on the same round
+		{gridActionPrev, []int{0, 0, 0, 0}},
+	}
+	for i, step := range steps {
+		grid.handleAction(grid.tiles[0], step.action)
+		if got := positions(); !reflect.DeepEqual(got, step.want) {
+			t.Fatalf("step %d %s: positions %v, want %v", i+1, step.action, got, step.want)
+		}
+	}
+
+	// While zoomed, previous acts on the zoomed tile only.
+	grid.handleAction(grid.tiles[1], gridActionNext)
+	grid.handleAction(grid.tiles[1], gridActionZoom)
+	log.take()
+	grid.handleAction(grid.tiles[1], gridActionPrev)
+	if got := log.take(); !reflect.DeepEqual(got, []string{"t1 playlist-prev"}) {
+		t.Fatalf("prev while zoomed: %v", got)
 	}
 }
 

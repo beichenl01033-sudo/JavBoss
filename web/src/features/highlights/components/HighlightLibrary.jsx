@@ -86,8 +86,8 @@ export default function HighlightLibrary({ snapshot, enabled, onClose }) {
       if (!controller.signal.aborted && layout === 'grid')
         setNotice(
           zh(
-            `已在 ${result.tiles} 个窗口的四宫格中打开 ${result.count} 条亮点。鼠标停在哪块就只听哪块，停在正中心或移出区域恢复全部声音；空格全部暂停，→ 全部下一个，F 或双击放大，Esc 关闭。`,
-            `Opened ${result.count} highlights in a ${result.tiles}-window grid. Sound follows the pointer; rest on the centre or leave the grid to hear all. Space pauses all, → skips all, F or double-click zooms, Esc closes.`
+            `已在 ${result.tiles} 个窗口的四宫格中打开 ${result.count} 条亮点。鼠标停在哪块就只听哪块，停在正中心或移出区域恢复全部声音；空格全部暂停，←/→ 全部上一个/下一个，F 或双击放大，Esc 关闭。`,
+            `Opened ${result.count} highlights in a ${result.tiles}-window grid. Sound follows the pointer; rest on the centre or leave the grid to hear all. Space pauses all, ←/→ steps all back/forward, F or double-click zooms, Esc closes.`
           )
         )
       else if (!controller.signal.aborted)
